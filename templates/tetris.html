@@ -1,0 +1,417 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Glossy Liquid Tetris</title>
+<style>
+  :root {
+    --glass-dark: rgba(10, 19, 34, 0.76);
+    --glass-border: rgba(130, 210, 255, 0.28);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', system-ui, sans-serif; }
+
+  body {
+    min-height: 100vh;
+    background: radial-gradient(circle at 30% 20%, #0e385c 0%, #050a12 70%);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #e0f2fe;
+    padding: 16px;
+  }
+
+  .glossy-frame {
+    background: var(--glass-dark);
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+    border-radius: 32px;
+    border: 1px solid var(--glass-border);
+    box-shadow: 0 25px 60px rgba(0,0,0,0.8), inset 0 1px 1px rgba(255,255,255,0.25);
+    padding: 26px 30px;
+    animation: zoomIn 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  @keyframes zoomIn {
+    from { opacity: 0; transform: scale(1.12); }
+    to { opacity: 1; transform: scale(1); }
+  }
+
+  .header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 18px;
+  }
+
+  .liquid-btn {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 10px 20px;
+    font-weight: 600;
+    font-size: 0.92rem;
+    color: #fff;
+    text-decoration: none;
+    border: 1px solid rgba(186, 230, 253, 0.55);
+    border-radius: 20px;
+    cursor: pointer;
+    overflow: hidden;
+    background: linear-gradient(180deg, rgba(125, 211, 252, 0.45) 0%, rgba(14, 116, 144, 0.58) 50%, rgba(3, 105, 161, 0.82) 100%);
+    box-shadow: 0 8px 18px rgba(2, 132, 199, 0.35), inset 0 2px 2px rgba(255, 255, 255, 0.75);
+    transition: transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1), filter 0.25s ease;
+  }
+  .liquid-btn::before {
+    content: "";
+    position: absolute;
+    top: 2px; left: 8%; width: 84%; height: 42%;
+    border-radius: 40px;
+    background: linear-gradient(180deg, rgba(255,255,255,0.65), rgba(255,255,255,0.04));
+    pointer-events: none;
+  }
+  .liquid-btn:hover { transform: scale(1.07); filter: brightness(1.22); }
+  .liquid-btn:active { transform: scale(0.93); }
+
+  .game-layout {
+    display: flex;
+    gap: 24px;
+    align-items: flex-start;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+
+  canvas#board {
+    background: rgba(4, 10, 20, 0.88);
+    border: 1px solid rgba(125, 211, 252, 0.35);
+    border-radius: 18px;
+    box-shadow: inset 0 0 25px rgba(0, 0, 0, 0.85), 0 10px 30px rgba(0,0,0,0.5);
+  }
+
+  .side-panel {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    min-width: 150px;
+  }
+
+  .stat-card {
+    background: rgba(6, 15, 28, 0.75);
+    border: 1px solid rgba(125, 211, 252, 0.25);
+    border-radius: 20px;
+    padding: 14px 18px;
+    text-align: center;
+    box-shadow: inset 0 1px 1px rgba(255,255,255,0.18);
+  }
+  .stat-title { font-size: 0.78rem; text-transform: uppercase; letter-spacing: 1px; color: #7dd3fc; margin-bottom: 6px; }
+  .stat-val { font-size: 1.55rem; font-weight: 700; color: #ffffff; }
+
+  canvas#nextCanvas {
+    margin: 0 auto;
+    display: block;
+    background: rgba(3, 8, 16, 0.7);
+    border-radius: 12px;
+  }
+
+  .controls-hint {
+    margin-top: 14px;
+    text-align: center;
+    font-size: 0.8rem;
+    color: #94a3b8;
+  }
+</style>
+</head>
+<body>
+  <div class="glossy-frame">
+    <div class="header">
+      <a href="/" class="liquid-btn">← Main Menu</a>
+      <span style="font-weight:700; font-size:1.1rem; color:#bae6fd;">🧊 Liquid Tetris</span>
+    </div>
+
+    <div class="game-layout">
+      <canvas id="board" width="300" height="600"></canvas>
+
+      <div class="side-panel">
+        <div class="stat-card">
+          <div class="stat-title">Next Block</div>
+          <canvas id="nextCanvas" width="110" height="110"></canvas>
+        </div>
+        <div class="stat-card">
+          <div class="stat-title">Score</div>
+          <div class="stat-val" id="scoreVal">0</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-title">Level</div>
+          <div class="stat-val" id="levelVal">1</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-title">Lines</div>
+          <div class="stat-val" id="linesVal">0</div>
+        </div>
+        <button id="startBtn" class="liquid-btn" style="width:100%;">▶ Start Game</button>
+      </div>
+    </div>
+
+    <div class="controls-hint">
+      ← → Move  |  ↑ Rotate  |  ↓ Soft Drop  |  Space Hard Drop
+    </div>
+  </div>
+
+<script>
+  const canvas = document.getElementById('board');
+  const ctx = canvas.getContext('2d');
+  const nextCanvas = document.getElementById('nextCanvas');
+  const nextCtx = nextCanvas.getContext('2d');
+
+  const COLS = 10, ROWS = 20, BLOCK = 30;
+  const COLORS = [
+    null,
+    ['#38bdf8', '#0284c7'], // I - Cyan
+    ['#60a5fa', '#1d4ed8'], // J - Blue
+    ['#fb923c', '#c2410c'], // L - Orange
+    ['#facc15', '#a16207'], // O - Gold
+    ['#4ade80', '#15803d'], // S - Emerald
+    ['#c084fc', '#6b21a8'], // T - Amethyst
+    ['#f87171', '#b91c1c']  // Z - Ruby
+  ];
+
+  const SHAPES = [
+    [],
+    [[0,0,0,0],[1,1,1,1],[0,0,0,0],[0,0,0,0]],
+    [[2,0,0],[2,2,2],[0,0,0]],
+    [[0,0,3],[3,3,3],[0,0,0]],
+    [[4,4],[4,4]],
+    [[0,5,5],[5,5,0],[0,0,0]],
+    [[0,6,0],[6,6,6],[0,0,0]],
+    [[7,7,0],[0,7,7],[0,0,0]]
+  ];
+
+  let grid = Array.from({length: ROWS}, () => Array(COLS).fill(0));
+  let score = 0, lines = 0, level = 1;
+  let dropCounter = 0, dropInterval = 850, lastTime = 0;
+  let animId = null, isGameOver = false;
+  let current = null, nextPiece = null;
+
+  function beep(freq = 440, dur = 0.07) {
+    try {
+      const ac = new (window.AudioContext || window.webkitAudioContext)();
+      const o = ac.createOscillator();
+      const g = ac.createGain();
+      o.type = 'sine';
+      o.frequency.setValueAtTime(freq, ac.currentTime);
+      o.frequency.exponentialRampToValueAtTime(freq * 1.35, ac.currentTime + dur);
+      g.gain.setValueAtTime(0.07, ac.currentTime);
+      g.gain.exponentialRampToValueAtTime(0.001, ac.currentTime + dur);
+      o.connect(g); g.connect(ac.destination);
+      o.start(); o.stop(ac.currentTime + dur);
+    } catch(e) {}
+  }
+
+  // Draw a glossy water-drop block
+  function drawGlossyBlock(context, x, y, size, colorId) {
+    const [light, dark] = COLORS[colorId];
+    const px = x * size, py = y * size, r = 7;
+
+    const grad = context.createLinearGradient(px, py, px, py + size);
+    grad.addColorStop(0, light);
+    grad.addColorStop(1, dark);
+
+    context.fillStyle = grad;
+    context.beginPath();
+    context.roundRect(px + 1, py + 1, size - 2, size - 2, r);
+    context.fill();
+
+    // Inner specular water highlight
+    context.fillStyle = 'rgba(255, 255, 255, 0.52)';
+    context.beginPath();
+    context.roundRect(px + 4, py + 3, size - 8, size * 0.34, 4);
+    context.fill();
+
+    // Glossy rim
+    context.strokeStyle = 'rgba(255, 255, 255, 0.45)';
+    context.lineWidth = 1;
+    context.stroke();
+  }
+
+  function createPiece() {
+    const id = Math.floor(Math.random() * 7) + 1;
+    const matrix = SHAPES[id].map(row => [...row]);
+    return {
+      matrix,
+      id,
+      x: Math.floor(COLS / 2) - Math.ceil(matrix[0].length / 2),
+      y: 0
+    };
+  }
+
+  function drawNext() {
+    nextCtx.clearRect(0, 0, nextCanvas.width, nextCanvas.height);
+    if (!nextPiece) return;
+    const size = 24;
+    const offsetX = (nextCanvas.width - nextPiece.matrix[0].length * size) / 2 / size;
+    const offsetY = (nextCanvas.height - nextPiece.matrix.length * size) / 2 / size;
+    nextPiece.matrix.forEach((row, y) => {
+      row.forEach((val, x) => {
+        if (val) drawGlossyBlock(nextCtx, x + offsetX, y + offsetY, size, val);
+      });
+    });
+  }
+
+  function collide(board, piece) {
+    for (let y = 0; y < piece.matrix.length; y++) {
+      for (let x = 0; x < piece.matrix[y].length; x++) {
+        if (piece.matrix[y][x] !== 0) {
+          const ny = y + piece.y, nx = x + piece.x;
+          if (ny >= ROWS || nx < 0 || nx >= COLS || (ny >= 0 && board[ny][nx] !== 0)) {
+            return true;
+          }
+        }
+      }
+    }
+    return false;
+  }
+
+  function merge() {
+    current.matrix.forEach((row, y) => {
+      row.forEach((val, x) => {
+        if (val && y + current.y >= 0) grid[y + current.y][x + current.x] = val;
+      });
+    });
+  }
+
+  function sweepLines() {
+    let cleared = 0;
+    for (let y = ROWS - 1; y >= 0; y--) {
+      if (grid[y].every(cell => cell !== 0)) {
+        grid.splice(y, 1);
+        grid.unshift(Array(COLS).fill(0));
+        cleared++;
+        y++;
+      }
+    }
+    if (cleared > 0) {
+      beep(680, 0.14);
+      const pts = [0, 100, 300, 500, 800];
+      score += pts[cleared] * level;
+      lines += cleared;
+      level = Math.floor(lines / 10) + 1;
+      dropInterval = Math.max(120, 850 - (level - 1) * 75);
+      updateHUD();
+    }
+  }
+
+  function rotateMatrix(matrix) {
+    return matrix[0].map((_, i) => matrix.map(row => row[i]).reverse());
+  }
+
+  function playerRotate() {
+    const prev = current.matrix;
+    current.matrix = rotateMatrix(current.matrix);
+    if (collide(grid, current)) {
+      current.matrix = prev;
+    } else {
+      beep(520, 0.05);
+    }
+  }
+
+  function playerDrop() {
+    current.y++;
+    if (collide(grid, current)) {
+      current.y--;
+      merge();
+      beep(260, 0.05);
+      sweepLines();
+      current = nextPiece;
+      nextPiece = createPiece();
+      drawNext();
+      if (collide(grid, current)) {
+        isGameOver = true;
+        cancelAnimationFrame(animId);
+        ctx.fillStyle = 'rgba(4, 10, 20, 0.82)';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.fillStyle = '#7dd3fc';
+        ctx.font = 'bold 26px Segoe UI';
+        ctx.textAlign = 'center';
+        ctx.fillText('GAME OVER', canvas.width / 2, canvas.height / 2);
+      }
+    }
+    dropCounter = 0;
+  }
+
+  function draw() {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    // Subtle water grid lines
+    ctx.strokeStyle = 'rgba(125, 211, 252, 0.06)';
+    for (let x = 1; x < COLS; x++) {
+      ctx.beginPath(); ctx.moveTo(x * BLOCK, 0); ctx.lineTo(x * BLOCK, canvas.height); ctx.stroke();
+    }
+    for (let y = 1; y < ROWS; y++) {
+      ctx.beginPath(); ctx.moveTo(0, y * BLOCK); ctx.lineTo(canvas.width, y * BLOCK); ctx.stroke();
+    }
+
+    grid.forEach((row, y) => row.forEach((val, x) => {
+      if (val) drawGlossyBlock(ctx, x, y, BLOCK, val);
+    }));
+    if (current) {
+      current.matrix.forEach((row, y) => row.forEach((val, x) => {
+        if (val) drawGlossyBlock(ctx, x + current.x, y + current.y, BLOCK, val);
+      }));
+    }
+  }
+
+  function update(time = 0) {
+    if (isGameOver) return;
+    const delta = time - lastTime;
+    lastTime = time;
+    dropCounter += delta;
+    if (dropCounter > dropInterval) playerDrop();
+    draw();
+    animId = requestAnimationFrame(update);
+  }
+
+  function updateHUD() {
+    document.getElementById('scoreVal').textContent = score;
+    document.getElementById('levelVal').textContent = level;
+    document.getElementById('linesVal').textContent = lines;
+  }
+
+  function startGame() {
+    cancelAnimationFrame(animId);
+    grid = Array.from({length: ROWS}, () => Array(COLS).fill(0));
+    score = 0; lines = 0; level = 1; dropInterval = 850; isGameOver = false;
+    updateHUD();
+    current = createPiece();
+    nextPiece = createPiece();
+    drawNext();
+    lastTime = performance.now();
+    update(lastTime);
+  }
+
+  document.addEventListener('keydown', e => {
+    if (isGameOver || !current) return;
+    if (['ArrowLeft','ArrowRight','ArrowDown','ArrowUp','Space'].includes(e.code)) e.preventDefault();
+    if (e.code === 'ArrowLeft') { current.x--; if (collide(grid, current)) current.x++; else beep(380, 0.04); }
+    if (e.code === 'ArrowRight') { current.x++; if (collide(grid, current)) current.x--; else beep(380, 0.04); }
+    if (e.code === 'ArrowDown') { playerDrop(); }
+    if (e.code === 'ArrowUp') { playerRotate(); }
+    if (e.code === 'Space') {
+      while (!collide(grid, current)) current.y++;
+      current.y--;
+      playerDrop();
+    }
+  });
+
+  document.getElementById('startBtn').addEventListener('click', () => {
+    beep(600, 0.1);
+    startGame();
+  });
+
+  // Auto-start if visited via /tetris/play
+  if ({{ 'true' if autostart else 'false' }}) {
+    startGame();
+  } else {
+    draw();
+  }
+</script>
+</body>
+</html>
