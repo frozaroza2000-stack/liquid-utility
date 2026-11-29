@@ -125,19 +125,20 @@ def api_download():
     file_id = uuid.uuid4().hex
     out_template = os.path.join(DOWNLOAD_DIR, f"{file_id}.%(ext)s")
 
-    # Build yt-dlp command safely as a list (immune to shell injection)
-    cmd = [
+    base_cmd = [
         "yt-dlp",
         "--no-playlist",
         "--no-exec",
         "--restrict-filenames",
         "--retries", "3",
+        "--remote-components", "ejs:github",
+        "--extractor-args", "youtube:player-client=default,mweb",
         "-o", out_template,
     ]
 
     cookies_file = resolve_cookies_file(file_id)
     if cookies_file:
-        cmd.extend(["--cookies", cookies_file])
+        base_cmd.extend(["--cookies", cookies_file])
 
     target_url = url
     if platform == "spotify" or "spotify.com" in url:
@@ -148,49 +149,60 @@ def api_download():
         if fmt == "mp4":
             fmt = "mp3"
 
+    attempts = []
     if fmt in ("mp3", "wav"):
-        cmd.extend(["-x", "--audio-format", fmt])
+        audio_cmd = list(base_cmd) + ["-x", "--audio-format", fmt]
         if fmt == "mp3":
             bitrate_map = {"320K": "320K", "256K": "256K", "192K": "192K", "128K": "128K"}
-            cmd.extend(["--audio-quality", bitrate_map.get(quality, "192K")])
+            audio_cmd.extend(["--audio-quality", bitrate_map.get(quality, "192K")])
+        audio_cmd.append(target_url)
+        attempts.append(audio_cmd)
     else:
         height_map = {"HD": "1080", "MD": "720", "SD": "480"}
         max_h = height_map.get(quality, "720")
-        # Flexible format chain so yt-dlp can pick any available video+audio or pre-muxed stream
-        fmt_selector = (
-            f"bestvideo[height<={max_h}]+bestaudio/"
-            f"best[height<={max_h}]/"
-            f"bestvideo+bestaudio/"
-            f"best"
-        )
-        cmd.extend([
-            "-f", fmt_selector,
+
+        # Attempt 1: preferred max height with merge to mp4
+        cmd_filtered = list(base_cmd) + [
+            "-f", f"bv*[height<={max_h}]+ba/b[height<={max_h}]/bv*+ba/b",
             "--merge-output-format", "mp4",
-        ])
+            target_url,
+        ]
+        # Attempt 2: completely unrestricted best format fallback
+        cmd_unrestricted = list(base_cmd) + [
+            "--merge-output-format", "mp4",
+            target_url,
+        ]
+        attempts.extend([cmd_filtered, cmd_unrestricted])
 
-    cmd.append(target_url)
-
+    last_error = "Failed to fetch media. Check the link or try another format."
     try:
-        subprocess.run(
-            cmd,
-            check=True,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            text=True,
-            timeout=120,
-        )
-    except FileNotFoundError:
-        return jsonify({"error": "yt-dlp is not installed on the server."}), 500
-    except subprocess.TimeoutExpired:
-        return jsonify({"error": "Download timed out. Try a shorter video or lower quality."}), 504
-    except subprocess.CalledProcessError as exc:
-        err_line = next(
-            (line.strip() for line in reversed((exc.stderr or "").splitlines()) if line.strip()),
-            "Failed to fetch media. Check the link or try another format.",
-        )
-        return jsonify({"error": err_line[:240]}), 400
+        for idx, cmd in enumerate(attempts):
+            try:
+                subprocess.run(
+                    cmd,
+                    check=True,
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.PIPE,
+                    text=True,
+                    timeout=120,
+                )
+                last_error = None
+                break
+            except FileNotFoundError:
+                return jsonify({"error": "yt-dlp is not installed on the server."}), 500
+            except subprocess.TimeoutExpired:
+                return jsonify({"error": "Download timed out. Try a shorter video or lower quality."}), 504
+            except subprocess.CalledProcessError as exc:
+                err_lines = [line.strip() for line in (exc.stderr or "").splitlines() if line.strip()]
+                important = next(
+                    (line for line in reversed(err_lines) if line.startswith("ERROR:")),
+                    err_lines[-1] if err_lines else last_error,
+                )
+                last_error = important[:240]
+                # Only retry on format mismatch
+                if "Requested format is not available" not in (exc.stderr or "") or idx == len(attempts) - 1:
+                    return jsonify({"error": last_error}), 400
     finally:
-        # Clean up temporary writable cookie copy right away
         if cookies_file and os.path.exists(cookies_file):
             try:
                 os.remove(cookies_file)
@@ -205,7 +217,7 @@ def api_download():
             break
 
     if not downloaded_file or not os.path.exists(downloaded_file):
-        return jsonify({"error": "File processing failed."}), 500
+        return jsonify({"error": last_error or "File processing failed."}), 500
 
     with registry_lock:
         file_registry[file_id] = {
