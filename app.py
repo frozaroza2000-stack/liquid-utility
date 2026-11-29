@@ -4,7 +4,6 @@ import sys
 import json
 import time
 import uuid
-import shutil
 import threading
 import subprocess
 from urllib.parse import urlparse
@@ -14,20 +13,19 @@ from flask import Flask, render_template, request, jsonify, send_file, abort
 from werkzeug.middleware.proxy_fix import ProxyFix
 
 app = Flask(__name__)
-# Essential for running smoothly behind Cloudflare Tunnel & Render reverse proxies
+# Essential for running behind cloudflared (trycloudflare.com) reverse proxy
 app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1, x_prefix=1)
 
-DOWNLOAD_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "temp_downloads")
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+DOWNLOAD_DIR = os.path.join(BASE_DIR, "temp_downloads")
 os.makedirs(DOWNLOAD_DIR, exist_ok=True)
 
 # Track files and their last access/creation timestamp for 60s auto-deletion
 file_registry = {}
 registry_lock = threading.Lock()
 
-# Track yt-dlp update checks so we don't run pip on every request
+# Track yt-dlp update checks (only when explicitly triggered via /api/ytdlp-status)
 update_lock = threading.Lock()
-last_update_check = 0.0
-UPDATE_CHECK_INTERVAL_SECONDS = 6 * 3600  # Check at most once every 6 hours
 
 # Strict domain whitelist to prevent SSRF, local file access, or command injection
 ALLOWED_DOMAINS = {
@@ -65,28 +63,26 @@ def get_latest_pypi_ytdlp_version() -> str | None:
         return None
 
 
-def ensure_ytdlp_up_to_date(force: bool = False) -> dict:
-    """Check if yt-dlp matches PyPI latest version; if not, run pip install -U yt-dlp[default]."""
-    global last_update_check
+def check_and_update_ytdlp(use_pre: bool = False) -> dict:
     with update_lock:
-        now = time.time()
-        if not force and (now - last_update_check) < UPDATE_CHECK_INTERVAL_SECONDS:
-            return {"status": "skipped_cooldown"}
-
-        last_update_check = now
         installed = get_installed_ytdlp_version()
         latest = get_latest_pypi_ytdlp_version()
 
-        if latest and installed == latest:
+        if not use_pre and latest and installed == latest:
             return {"status": "up_to_date", "version": installed}
+
+        pip_cmd = [sys.executable, "-m", "pip", "install", "--disable-pip-version-check", "-U"]
+        if use_pre:
+            pip_cmd.append("--pre")
+        pip_cmd.append("yt-dlp")
 
         try:
             proc = subprocess.run(
-                [sys.executable, "-m", "pip", "install", "--disable-pip-version-check", "-U", "yt-dlp[default]"],
+                pip_cmd,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.PIPE,
                 text=True,
-                timeout=180,
+                timeout=240,
                 check=True,
             )
             new_ver = get_installed_ytdlp_version()
@@ -97,7 +93,12 @@ def ensure_ytdlp_up_to_date(force: bool = False) -> dict:
                 "output_tail": (proc.stdout or "").splitlines()[-1] if proc.stdout else "",
             }
         except Exception as exc:
-            return {"status": "update_failed", "installed": installed, "latest": latest, "error": str(exc)[:200]}
+            return {
+                "status": "update_failed",
+                "installed": installed,
+                "latest": latest,
+                "error": str(exc)[:200],
+            }
 
 
 def is_safe_url(url: str) -> bool:
@@ -114,29 +115,6 @@ def is_safe_url(url: str) -> bool:
         return hostname in ALLOWED_DOMAINS
     except Exception:
         return False
-
-
-def resolve_cookies_file(job_id: str):
-    """Copy read-only secret cookies into a per-job writable temp file so yt-dlp can update them safely."""
-    render_secret_path = "/etc/secrets/cookies.txt"
-    local_cookies_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "cookies.txt")
-    env_cookies = os.environ.get("COOKIES_TXT", "").strip()
-    writable_path = os.path.join(DOWNLOAD_DIR, f"cookies_{job_id}.txt")
-
-    try:
-        if os.path.isfile(render_secret_path):
-            shutil.copyfile(render_secret_path, writable_path)
-            return writable_path
-        if os.path.isfile(local_cookies_path):
-            shutil.copyfile(local_cookies_path, writable_path)
-            return writable_path
-        if env_cookies:
-            with open(writable_path, "w", encoding="utf-8") as f:
-                f.write(env_cookies + "\n")
-            return writable_path
-    except OSError:
-        pass
-    return None
 
 
 def cleanup_worker():
@@ -180,16 +158,21 @@ def tetris():
 
 @app.route("/api/ytdlp-status")
 def api_ytdlp_status():
-    force = request.args.get("force", "").lower() in ("1", "true", "yes")
-    info = ensure_ytdlp_up_to_date(force=force)
-    info["current_version"] = get_installed_ytdlp_version()
+    update = request.args.get("update", "").lower() in ("1", "true", "yes")
+    use_pre = request.args.get("pre", "").lower() in ("1", "true", "yes")
+    if update or use_pre:
+        info = check_and_update_ytdlp(use_pre=use_pre)
+    else:
+        info = {
+            "status": "checked",
+            "installed": get_installed_ytdlp_version(),
+            "latest": get_latest_pypi_ytdlp_version(),
+        }
     return jsonify(info)
 
 
 @app.route("/api/download", methods=["POST"])
 def api_download():
-    ensure_ytdlp_up_to_date(force=False)
-
     data = request.get_json(silent=True) or {}
     url = str(data.get("url", "")).strip()
     platform = str(data.get("platform", "youtube")).lower()
@@ -208,18 +191,13 @@ def api_download():
 
     cmd = [
         sys.executable, "-m", "yt_dlp",
+        "-4",
         "--no-playlist",
         "--no-exec",
         "--restrict-filenames",
         "--retries", "3",
-        "--js-runtimes", "deno",
-        "--remote-components", "ejs:github",
         "-o", out_template,
     ]
-
-    cookies_file = resolve_cookies_file(file_id)
-    if cookies_file:
-        cmd.extend(["--cookies", cookies_file])
 
     target_url = url
     if platform == "spotify" or "spotify.com" in url:
@@ -244,10 +222,10 @@ def api_download():
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             text=True,
-            timeout=120,
+            timeout=180,
         )
     except FileNotFoundError:
-        return jsonify({"error": "yt-dlp is not installed on the server."}), 500
+        return jsonify({"error": "yt-dlp or Python is not installed on the server."}), 500
     except subprocess.TimeoutExpired:
         return jsonify({"error": "Download timed out. Try a shorter video."}), 504
     except subprocess.CalledProcessError as exc:
@@ -257,12 +235,6 @@ def api_download():
             err_lines[-1] if err_lines else "Failed to fetch media.",
         )
         return jsonify({"error": important[:240]}), 400
-    finally:
-        if cookies_file and os.path.exists(cookies_file):
-            try:
-                os.remove(cookies_file)
-            except OSError:
-                pass
 
     # Find generated file
     downloaded_file = None
@@ -308,4 +280,4 @@ def serve_file(file_id):
 
 if __name__ == "__main__":
     port = int(os.environ.get("PORT", 5000))
-    app.run(host="0.0.0.0", port=port, threaded=True)
+    app.run(host="127.0.0.1", port=port, threaded=True)
