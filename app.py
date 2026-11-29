@@ -26,11 +26,12 @@ ALLOWED_DOMAINS = {
     "open.spotify.com", "spotify.com"
 }
 
+
 def is_safe_url(url: str) -> bool:
-    if not url or len(url) > 300:
+    if not url or len(url) > 500:
         return False
-    # Reject shell metacharacters or whitespace
-    if re.search(r'[\s;&|`$<>\\\'"]', url):
+    # Reject control chars, spaces, quotes, or backslashes while allowing normal query strings (&, =, ?)
+    if re.search(r'[\s\x00-\x1f\\\'"]', url):
         return False
     try:
         parsed = urlparse(url)
@@ -40,6 +41,7 @@ def is_safe_url(url: str) -> bool:
         return hostname in ALLOWED_DOMAINS
     except Exception:
         return False
+
 
 def cleanup_worker():
     """Background thread that deletes files untouched for 60 seconds."""
@@ -59,21 +61,26 @@ def cleanup_worker():
             except OSError:
                 pass
 
+
 threading.Thread(target=cleanup_worker, daemon=True).start()
+
 
 @app.route("/")
 def index():
     return render_template("index.html")
 
+
 @app.route("/downloader")
 def downloader():
     return render_template("downloader.html")
+
 
 @app.route("/tetris")
 @app.route("/tetris/play")
 def tetris():
     autostart = request.path.endswith("/play")
     return render_template("tetris.html", autostart=autostart)
+
 
 @app.route("/api/download", methods=["POST"])
 def api_download():
@@ -84,7 +91,9 @@ def api_download():
     quality = str(data.get("quality", "HD")).upper()
 
     if not is_safe_url(url):
-        return jsonify({"error": "Invalid or unsupported URL. Please enter a valid YouTube, TikTok, or Spotify link."}), 400
+        return jsonify({
+            "error": "Invalid or unsupported URL. Please enter a valid YouTube, TikTok, or Spotify link."
+        }), 400
 
     if fmt not in ("mp3", "mp4", "wav"):
         return jsonify({"error": "Invalid format selected."}), 400
@@ -93,13 +102,20 @@ def api_download():
     out_template = os.path.join(DOWNLOAD_DIR, f"{file_id}.%(ext)s")
 
     # Build yt-dlp command safely as a list (immune to shell injection)
-    cmd = ["yt-dlp", "--no-playlist", "--no-exec", "--restrict-filenames", "-o", out_template]
+    cmd = [
+        "yt-dlp",
+        "--no-playlist",
+        "--no-exec",
+        "--restrict-filenames",
+        "--retries", "3",
+        "-o", out_template,
+    ]
 
-    # Note: Spotify links resolve metadata and fetch matching audio via ytsearch
     target_url = url
     if platform == "spotify" or "spotify.com" in url:
-        # Extract track slug as search fallback if direct DRM stream isn't available
-        slug = urlparse(url).path.split("/")[-1].split("?")[0].replace("-", " ")
+        slug = urlparse(url).path.split("/")[-1].split("?")[0].replace("-", " ").strip()
+        if not slug:
+            return jsonify({"error": "Could not read Spotify track name from URL."}), 400
         target_url = f"ytsearch1:{slug} audio"
         if fmt == "mp4":
             fmt = "mp3"
@@ -114,17 +130,30 @@ def api_download():
         max_h = height_map.get(quality, "720")
         cmd.extend([
             "-f", f"bestvideo[height<={max_h}][ext=mp4]+bestaudio[ext=m4a]/best[height<={max_h}][ext=mp4]/best",
-            "--merge-output-format", "mp4"
+            "--merge-output-format", "mp4",
         ])
 
     cmd.append(target_url)
 
     try:
-        subprocess.run(cmd, check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=90)
+        subprocess.run(
+            cmd,
+            check=True,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            timeout=120,
+        )
+    except FileNotFoundError:
+        return jsonify({"error": "yt-dlp is not installed on the server."}), 500
     except subprocess.TimeoutExpired:
         return jsonify({"error": "Download timed out. Try a shorter video or lower quality."}), 504
-    except subprocess.CalledProcessError:
-        return jsonify({"error": "Failed to fetch media. Check the link or try another format."}), 400
+    except subprocess.CalledProcessError as exc:
+        err_line = next(
+            (line.strip() for line in reversed((exc.stderr or "").splitlines()) if line.strip()),
+            "Failed to fetch media. Check the link or try another format.",
+        )
+        return jsonify({"error": err_line[:240]}), 400
 
     # Find generated file
     downloaded_file = None
@@ -140,14 +169,15 @@ def api_download():
         file_registry[file_id] = {
             "path": downloaded_file,
             "timestamp": time.time(),
-            "filename": f"liquid_media_{quality}.{fmt}"
+            "filename": f"liquid_media_{quality}.{fmt}",
         }
 
     return jsonify({
         "file_id": file_id,
         "download_url": f"/api/file/{file_id}",
-        "expires_in": 60
+        "expires_in": 60,
     })
+
 
 @app.route("/api/file/<file_id>")
 def serve_file(file_id):
@@ -165,6 +195,7 @@ def serve_file(file_id):
         download_name = info["filename"]
 
     return send_file(file_path, as_attachment=True, download_name=download_name)
+
 
 if __name__ == "__main__":
     port = int(os.environ.get("PORT", 5000))
