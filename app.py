@@ -2,6 +2,7 @@ import os
 import re
 import time
 import uuid
+import shutil
 import threading
 import subprocess
 from urllib.parse import urlparse
@@ -14,7 +15,7 @@ app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1, x_prefix=1)
 
 DOWNLOAD_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "temp_downloads")
 os.makedirs(DOWNLOAD_DIR, exist_ok=True)
-COOKIES_TEMP_PATH = os.path.join(DOWNLOAD_DIR, "yt_session_cookies.txt")
+COOKIES_WRITABLE_PATH = os.path.join(DOWNLOAD_DIR, "yt_session_cookies.txt")
 
 # Track files and their last access/creation timestamp for 60s auto-deletion
 file_registry = {}
@@ -45,18 +46,24 @@ def is_safe_url(url: str) -> bool:
 
 
 def resolve_cookies_file():
+    """Copy read-only secret cookies into a writable temp file so yt-dlp can update them safely."""
     render_secret_path = "/etc/secrets/cookies.txt"
     local_cookies_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "cookies.txt")
     env_cookies = os.environ.get("COOKIES_TXT", "").strip()
 
-    if os.path.isfile(render_secret_path):
-        return render_secret_path
-    if os.path.isfile(local_cookies_path):
-        return local_cookies_path
-    if env_cookies:
-        with open(COOKIES_TEMP_PATH, "w", encoding="utf-8") as f:
-            f.write(env_cookies + "\n")
-        return COOKIES_TEMP_PATH
+    try:
+        if os.path.isfile(render_secret_path):
+            shutil.copyfile(render_secret_path, COOKIES_WRITABLE_PATH)
+            return COOKIES_WRITABLE_PATH
+        if os.path.isfile(local_cookies_path):
+            shutil.copyfile(local_cookies_path, COOKIES_WRITABLE_PATH)
+            return COOKIES_WRITABLE_PATH
+        if env_cookies:
+            with open(COOKIES_WRITABLE_PATH, "w", encoding="utf-8") as f:
+                f.write(env_cookies + "\n")
+            return COOKIES_WRITABLE_PATH
+    except OSError:
+        pass
     return None
 
 
