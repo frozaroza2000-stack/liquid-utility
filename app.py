@@ -1,11 +1,15 @@
 import os
 import re
+import sys
+import json
 import time
 import uuid
 import shutil
 import threading
 import subprocess
 from urllib.parse import urlparse
+from urllib.request import urlopen, Request
+from urllib.error import URLError, HTTPError
 from flask import Flask, render_template, request, jsonify, send_file, abort
 from werkzeug.middleware.proxy_fix import ProxyFix
 
@@ -20,12 +24,80 @@ os.makedirs(DOWNLOAD_DIR, exist_ok=True)
 file_registry = {}
 registry_lock = threading.Lock()
 
+# Track yt-dlp update checks so we don't run pip on every request
+update_lock = threading.Lock()
+last_update_check = 0.0
+UPDATE_CHECK_INTERVAL_SECONDS = 6 * 3600  # Check at most once every 6 hours
+
 # Strict domain whitelist to prevent SSRF, local file access, or command injection
 ALLOWED_DOMAINS = {
     "youtube.com", "www.youtube.com", "m.youtube.com", "youtu.be", "music.youtube.com",
     "tiktok.com", "www.tiktok.com", "vm.tiktok.com", "vt.tiktok.com",
     "open.spotify.com", "spotify.com"
 }
+
+
+def get_installed_ytdlp_version() -> str | None:
+    try:
+        res = subprocess.run(
+            [sys.executable, "-m", "yt_dlp", "--version"],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            timeout=15,
+            check=True,
+        )
+        return res.stdout.strip() or None
+    except Exception:
+        return None
+
+
+def get_latest_pypi_ytdlp_version() -> str | None:
+    req = Request(
+        "https://pypi.org/pypi/yt-dlp/json",
+        headers={"User-Agent": "liquid-utility-suite/1.0"},
+    )
+    try:
+        with urlopen(req, timeout=10) as resp:
+            payload = json.loads(resp.read().decode("utf-8"))
+            return str(payload.get("info", {}).get("version", "")).strip() or None
+    except (URLError, HTTPError, TimeoutError, ValueError, OSError):
+        return None
+
+
+def ensure_ytdlp_up_to_date(force: bool = False) -> dict:
+    """Check if yt-dlp matches PyPI latest version; if not, run pip install -U yt-dlp[default]."""
+    global last_update_check
+    with update_lock:
+        now = time.time()
+        if not force and (now - last_update_check) < UPDATE_CHECK_INTERVAL_SECONDS:
+            return {"status": "skipped_cooldown"}
+
+        last_update_check = now
+        installed = get_installed_ytdlp_version()
+        latest = get_latest_pypi_ytdlp_version()
+
+        if latest and installed == latest:
+            return {"status": "up_to_date", "version": installed}
+
+        try:
+            proc = subprocess.run(
+                [sys.executable, "-m", "pip", "install", "--disable-pip-version-check", "-U", "yt-dlp[default]"],
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                text=True,
+                timeout=180,
+                check=True,
+            )
+            new_ver = get_installed_ytdlp_version()
+            return {
+                "status": "updated",
+                "previous_version": installed,
+                "version": new_ver,
+                "output_tail": (proc.stdout or "").splitlines()[-1] if proc.stdout else "",
+            }
+        except Exception as exc:
+            return {"status": "update_failed", "installed": installed, "latest": latest, "error": str(exc)[:200]}
 
 
 def is_safe_url(url: str) -> bool:
@@ -106,13 +178,22 @@ def tetris():
     return render_template("tetris.html", autostart=autostart)
 
 
+@app.route("/api/ytdlp-status")
+def api_ytdlp_status():
+    force = request.args.get("force", "").lower() in ("1", "true", "yes")
+    info = ensure_ytdlp_up_to_date(force=force)
+    info["current_version"] = get_installed_ytdlp_version()
+    return jsonify(info)
+
+
 @app.route("/api/download", methods=["POST"])
 def api_download():
+    ensure_ytdlp_up_to_date(force=False)
+
     data = request.get_json(silent=True) or {}
     url = str(data.get("url", "")).strip()
     platform = str(data.get("platform", "youtube")).lower()
     fmt = str(data.get("format", "mp4")).lower()
-    quality = str(data.get("quality", "HD")).upper()
 
     if not is_safe_url(url):
         return jsonify({
@@ -125,20 +206,20 @@ def api_download():
     file_id = uuid.uuid4().hex
     out_template = os.path.join(DOWNLOAD_DIR, f"{file_id}.%(ext)s")
 
-    base_cmd = [
-        "yt-dlp",
+    cmd = [
+        sys.executable, "-m", "yt_dlp",
         "--no-playlist",
         "--no-exec",
         "--restrict-filenames",
         "--retries", "3",
+        "--js-runtimes", "deno",
         "--remote-components", "ejs:github",
-        "--extractor-args", "youtube:player-client=default,mweb",
         "-o", out_template,
     ]
 
     cookies_file = resolve_cookies_file(file_id)
     if cookies_file:
-        base_cmd.extend(["--cookies", cookies_file])
+        cmd.extend(["--cookies", cookies_file])
 
     target_url = url
     if platform == "spotify" or "spotify.com" in url:
@@ -149,59 +230,33 @@ def api_download():
         if fmt == "mp4":
             fmt = "mp3"
 
-    attempts = []
     if fmt in ("mp3", "wav"):
-        audio_cmd = list(base_cmd) + ["-x", "--audio-format", fmt]
-        if fmt == "mp3":
-            bitrate_map = {"320K": "320K", "256K": "256K", "192K": "192K", "128K": "128K"}
-            audio_cmd.extend(["--audio-quality", bitrate_map.get(quality, "192K")])
-        audio_cmd.append(target_url)
-        attempts.append(audio_cmd)
+        cmd.extend(["-x", "--audio-format", fmt, "-f", "bestaudio/best"])
     else:
-        height_map = {"HD": "1080", "MD": "720", "SD": "480"}
-        max_h = height_map.get(quality, "720")
+        cmd.extend(["-f", "bestvideo+bestaudio/best", "--merge-output-format", "mp4"])
 
-        # Attempt 1: preferred max height with merge to mp4
-        cmd_filtered = list(base_cmd) + [
-            "-f", f"bv*[height<={max_h}]+ba/b[height<={max_h}]/bv*+ba/b",
-            "--merge-output-format", "mp4",
-            target_url,
-        ]
-        # Attempt 2: completely unrestricted best format fallback
-        cmd_unrestricted = list(base_cmd) + [
-            "--merge-output-format", "mp4",
-            target_url,
-        ]
-        attempts.extend([cmd_filtered, cmd_unrestricted])
+    cmd.append(target_url)
 
-    last_error = "Failed to fetch media. Check the link or try another format."
     try:
-        for idx, cmd in enumerate(attempts):
-            try:
-                subprocess.run(
-                    cmd,
-                    check=True,
-                    stdout=subprocess.PIPE,
-                    stderr=subprocess.PIPE,
-                    text=True,
-                    timeout=120,
-                )
-                last_error = None
-                break
-            except FileNotFoundError:
-                return jsonify({"error": "yt-dlp is not installed on the server."}), 500
-            except subprocess.TimeoutExpired:
-                return jsonify({"error": "Download timed out. Try a shorter video or lower quality."}), 504
-            except subprocess.CalledProcessError as exc:
-                err_lines = [line.strip() for line in (exc.stderr or "").splitlines() if line.strip()]
-                important = next(
-                    (line for line in reversed(err_lines) if line.startswith("ERROR:")),
-                    err_lines[-1] if err_lines else last_error,
-                )
-                last_error = important[:240]
-                # Only retry on format mismatch
-                if "Requested format is not available" not in (exc.stderr or "") or idx == len(attempts) - 1:
-                    return jsonify({"error": last_error}), 400
+        subprocess.run(
+            cmd,
+            check=True,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            timeout=120,
+        )
+    except FileNotFoundError:
+        return jsonify({"error": "yt-dlp is not installed on the server."}), 500
+    except subprocess.TimeoutExpired:
+        return jsonify({"error": "Download timed out. Try a shorter video."}), 504
+    except subprocess.CalledProcessError as exc:
+        err_lines = [line.strip() for line in (exc.stderr or "").splitlines() if line.strip()]
+        important = next(
+            (line for line in reversed(err_lines) if line.startswith("ERROR:")),
+            err_lines[-1] if err_lines else "Failed to fetch media.",
+        )
+        return jsonify({"error": important[:240]}), 400
     finally:
         if cookies_file and os.path.exists(cookies_file):
             try:
@@ -217,13 +272,13 @@ def api_download():
             break
 
     if not downloaded_file or not os.path.exists(downloaded_file):
-        return jsonify({"error": last_error or "File processing failed."}), 500
+        return jsonify({"error": "File processing failed."}), 500
 
     with registry_lock:
         file_registry[file_id] = {
             "path": downloaded_file,
             "timestamp": time.time(),
-            "filename": f"liquid_media_{quality}.{fmt}",
+            "filename": f"liquid_media.{fmt}",
         }
 
     return jsonify({
