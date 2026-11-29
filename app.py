@@ -15,7 +15,6 @@ app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1, x_prefix=1)
 
 DOWNLOAD_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "temp_downloads")
 os.makedirs(DOWNLOAD_DIR, exist_ok=True)
-COOKIES_WRITABLE_PATH = os.path.join(DOWNLOAD_DIR, "yt_session_cookies.txt")
 
 # Track files and their last access/creation timestamp for 60s auto-deletion
 file_registry = {}
@@ -45,23 +44,24 @@ def is_safe_url(url: str) -> bool:
         return False
 
 
-def resolve_cookies_file():
-    """Copy read-only secret cookies into a writable temp file so yt-dlp can update them safely."""
+def resolve_cookies_file(job_id: str):
+    """Copy read-only secret cookies into a per-job writable temp file so yt-dlp can update them safely."""
     render_secret_path = "/etc/secrets/cookies.txt"
     local_cookies_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "cookies.txt")
     env_cookies = os.environ.get("COOKIES_TXT", "").strip()
+    writable_path = os.path.join(DOWNLOAD_DIR, f"cookies_{job_id}.txt")
 
     try:
         if os.path.isfile(render_secret_path):
-            shutil.copyfile(render_secret_path, COOKIES_WRITABLE_PATH)
-            return COOKIES_WRITABLE_PATH
+            shutil.copyfile(render_secret_path, writable_path)
+            return writable_path
         if os.path.isfile(local_cookies_path):
-            shutil.copyfile(local_cookies_path, COOKIES_WRITABLE_PATH)
-            return COOKIES_WRITABLE_PATH
+            shutil.copyfile(local_cookies_path, writable_path)
+            return writable_path
         if env_cookies:
-            with open(COOKIES_WRITABLE_PATH, "w", encoding="utf-8") as f:
+            with open(writable_path, "w", encoding="utf-8") as f:
                 f.write(env_cookies + "\n")
-            return COOKIES_WRITABLE_PATH
+            return writable_path
     except OSError:
         pass
     return None
@@ -135,7 +135,7 @@ def api_download():
         "-o", out_template,
     ]
 
-    cookies_file = resolve_cookies_file()
+    cookies_file = resolve_cookies_file(file_id)
     if cookies_file:
         cmd.extend(["--cookies", cookies_file])
 
@@ -156,8 +156,15 @@ def api_download():
     else:
         height_map = {"HD": "1080", "MD": "720", "SD": "480"}
         max_h = height_map.get(quality, "720")
+        # Flexible format chain so yt-dlp can pick any available video+audio or pre-muxed stream
+        fmt_selector = (
+            f"bestvideo[height<={max_h}]+bestaudio/"
+            f"best[height<={max_h}]/"
+            f"bestvideo+bestaudio/"
+            f"best"
+        )
         cmd.extend([
-            "-f", f"bestvideo[height<={max_h}][ext=mp4]+bestaudio[ext=m4a]/best[height<={max_h}][ext=mp4]/best",
+            "-f", fmt_selector,
             "--merge-output-format", "mp4",
         ])
 
@@ -182,6 +189,13 @@ def api_download():
             "Failed to fetch media. Check the link or try another format.",
         )
         return jsonify({"error": err_line[:240]}), 400
+    finally:
+        # Clean up temporary writable cookie copy right away
+        if cookies_file and os.path.exists(cookies_file):
+            try:
+                os.remove(cookies_file)
+            except OSError:
+                pass
 
     # Find generated file
     downloaded_file = None
