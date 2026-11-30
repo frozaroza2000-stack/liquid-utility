@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#060b14">
+<title>Sign In - Liquid Utility Suite</title>
+<link rel="stylesheet" href="/static/liquid.css">
+<style>
+  .box{max-width:440px}
+  .hint{font-size:.78rem;color:var(--dim);margin-top:6px}
+  .submit{width:100%;padding:15px;font-size:1.05rem;margin-top:6px}
+  #confirmWrap{display:none}
+  .reg #confirmWrap{display:block}
+  .switch-wrap{margin-bottom:22px}
+</style>
+</head>
+<body data-mode="{{ mode }}">
+  <main class="glossy-frame box">
+    <div class="top-bar">
+      <a href="/" class="liquid-btn sm">← Main Menu</a>
+      <span class="brand">🔐 Account</span>
+    </div>
+
+    <div class="switch-wrap">
+      <div class="liquid-switch" id="modeSwitch">
+        <div class="switch-pill"></div>
+        <div class="switch-opt" data-val="login">Sign In</div>
+        <div class="switch-opt" data-val="register">Register</div>
+      </div>
+    </div>
+
+    <form id="authForm" novalidate>
+      <div class="field">
+        <label class="lbl" for="username">Username</label>
+        <input class="glossy-input" id="username" name="username" type="text" maxlength="20"
+               autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="Your username">
+        <div class="hint reg-only" id="userHint" style="display:none">3-20 characters: letters, numbers, underscore.</div>
+      </div>
+      <div class="field">
+        <label class="lbl" for="password">Password</label>
+        <input class="glossy-input" id="password" name="password" type="password" maxlength="128"
+               autocomplete="current-password" placeholder="Your password">
+      </div>
+      <div class="field" id="confirmWrap">
+        <label class="lbl" for="confirm">Confirm password</label>
+        <input class="glossy-input" id="confirm" type="password" maxlength="128" autocomplete="new-password" placeholder="Repeat password">
+        <div class="hint">At least 8 characters.</div>
+      </div>
+      <button type="submit" class="liquid-btn submit" id="submitBtn">Sign In</button>
+      <div class="status-text" id="status" style="margin-top:14px"></div>
+    </form>
+  </main>
+
+<script src="/static/liquid.js"></script>
+<script>
+  const $ = id => document.getElementById(id);
+  let mode = document.body.dataset.mode === 'register' ? 'register' : 'login';
+
+  function nextUrl() {
+    const n = new URLSearchParams(location.search).get('next') || '/forum';
+    return (n.startsWith('/') && !n.startsWith('//') && !n.startsWith('/\\')) ? n : '/forum';
+  }
+  function paint() {
+    const reg = mode === 'register';
+    document.body.classList.toggle('reg', reg);
+    $('submitBtn').textContent = reg ? 'Create Account' : 'Sign In';
+    $('userHint').style.display = reg ? 'block' : 'none';
+    $('password').autocomplete = reg ? 'new-password' : 'current-password';
+    $('status').textContent = '';
+    history.replaceState(null, '', (reg ? '/register' : '/login') + location.search);
+  }
+  document.querySelector('#modeSwitch [data-val="' + mode + '"]').classList.add('active');
+  Switch.init($('modeSwitch'), v => { mode = v; paint(); });
+  paint();
+
+  $('authForm').addEventListener('submit', async e => {
+    e.preventDefault();
+    const st = $('status'), btn = $('submitBtn');
+    const username = $('username').value.trim(), password = $('password').value;
+    if (!username || !password) { st.textContent = 'Enter a username and password.'; return; }
+    if (mode === 'register') {
+      if (!/^[A-Za-z0-9_]{3,20}$/.test(username)) { st.textContent = 'Username: 3-20 letters, numbers or underscore.'; return; }
+      if (password.length < 8) { st.textContent = 'Password must be at least 8 characters.'; return; }
+      if (password !== $('confirm').value) { st.textContent = 'Passwords do not match.'; return; }
+    }
+    btn.disabled = true; st.textContent = '⏳ Please wait...';
+    try {
+      const r = await fetch(mode === 'register' ? '/api/register' : '/api/login', {
+        method: 'POST', credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username, password })
+      });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(d.error || 'Something went wrong.');
+      SFX.play('clear');
+      st.textContent = '✅ Welcome, ' + d.user.username + '!';
+      setTimeout(() => { location.href = nextUrl(); }, 350);
+    } catch (err) {
+      st.textContent = '❌ ' + err.message;
+      btn.disabled = false;
+    }
+  });
+</script>
+</body>
+</html>
