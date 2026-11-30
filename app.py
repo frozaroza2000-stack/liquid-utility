@@ -60,6 +60,7 @@ CREATE TABLE IF NOT EXISTS users(
   username TEXT NOT NULL,
   username_lc TEXT NOT NULL UNIQUE,
   password_hash TEXT NOT NULL,
+  role TEXT NOT NULL DEFAULT 'user',
   created_at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS sessions(
   token_hash TEXT PRIMARY KEY,
@@ -97,6 +98,9 @@ def init_db():
     con = sqlite3.connect(DB_PATH)
     con.execute("PRAGMA journal_mode=WAL")   # safe against crashes / sudden Termux kills
     con.executescript(SCHEMA)
+    cols = [r[1] for r in con.execute("PRAGMA table_info(users)")]
+    if "role" not in cols:   # upgrade a database created before moderators existed
+        con.execute("ALTER TABLE users ADD COLUMN role TEXT NOT NULL DEFAULT 'user'")
     con.commit()
     con.close()
 
@@ -129,6 +133,18 @@ def sha(s: str) -> str:
     return hashlib.sha256(s.encode()).hexdigest()
 
 
+def role_of(username_lc, role):
+    if username_lc == ADMIN_LC:
+        return "admin"
+    return "mod" if role == "mod" else "user"
+
+
+def make_user(uid, username, username_lc, role):
+    r = role_of(username_lc, role)
+    return {"id": uid, "username": username, "is_admin": r == "admin", "is_mod": r == "mod",
+            "can_moderate": r in ("admin", "mod")}
+
+
 def current_user():
     if "user" in g:
         return g.user
@@ -136,13 +152,24 @@ def current_user():
     token = request.cookies.get(COOKIE, "")
     if re.fullmatch(r"[A-Za-z0-9_\-]{20,80}", token):
         row = get_db().execute(
-            "SELECT u.id, u.username, u.username_lc FROM sessions s "
+            "SELECT u.id, u.username, u.username_lc, u.role FROM sessions s "
             "JOIN users u ON u.id = s.user_id WHERE s.token_hash=? AND s.expires_at>?",
             (sha(token), now())).fetchone()
         if row:
-            g.user = {"id": row["id"], "username": row["username"],
-                      "is_admin": row["username_lc"] == ADMIN_LC}
+            g.user = make_user(row["id"], row["username"], row["username_lc"], row["role"])
     return g.user
+
+
+def admin_required(fn):
+    @wraps(fn)
+    def wrapper(*a, **kw):
+        u = current_user()
+        if not u:
+            return jsonify({"error": "Please sign in first."}), 401
+        if not u["is_admin"]:
+            return jsonify({"error": "Admins only."}), 403
+        return fn(*a, **kw)
+    return wrapper
 
 
 def login_required(fn):
@@ -280,7 +307,7 @@ def forum():
 # Account API
 # ----------------------------------------------------------------------------
 def public_user(u):
-    return {"username": u["username"], "is_admin": u["is_admin"]} if u else None
+    return {"username": u["username"], "is_admin": u["is_admin"], "is_mod": u["is_mod"]} if u else None
 
 
 @app.get("/api/me")
@@ -307,8 +334,8 @@ def api_register():
                 (username, username.lower(), generate_password_hash(password, method=PW_METHOD), now()))
     except sqlite3.IntegrityError:
         return jsonify({"error": "That username is already taken."}), 409
-    user = {"username": username, "is_admin": username.lower() == ADMIN_LC}
-    return start_session(jsonify({"ok": True, "user": user}), cur.lastrowid)
+    user = make_user(cur.lastrowid, username, username.lower(), "user")
+    return start_session(jsonify({"ok": True, "user": public_user(user)}), cur.lastrowid)
 
 
 @app.post("/api/login")
@@ -322,8 +349,8 @@ def api_login():
     ok = check_password_hash(row["password_hash"] if row else DUMMY_HASH, password)
     if not (row and ok):
         return jsonify({"error": "Wrong username or password."}), 401
-    user = {"username": row["username"], "is_admin": row["username_lc"] == ADMIN_LC}
-    return start_session(jsonify({"ok": True, "user": user}), row["id"])
+    user = make_user(row["id"], row["username"], row["username_lc"], row["role"])
+    return start_session(jsonify({"ok": True, "user": public_user(user)}), row["id"])
 
 
 @app.post("/api/logout")
@@ -355,7 +382,7 @@ def sniff_image(b: bytes):
 
 def query_posts(db, user, before=None, post_id=None, limit=10):
     uid = user["id"] if user else 0
-    is_admin = bool(user and user["is_admin"])
+    can_mod = bool(user and user["can_moderate"])
     if post_id is not None:
         where, wargs = "p.id=?", [post_id]
     elif before:
@@ -363,7 +390,7 @@ def query_posts(db, user, before=None, post_id=None, limit=10):
     else:
         where, wargs = "1=1", []
     rows = db.execute(f"""
-        SELECT p.id, p.title, p.body, p.image, p.created_at, p.user_id, u.username, u.username_lc,
+        SELECT p.id, p.title, p.body, p.image, p.created_at, p.user_id, u.username, u.username_lc, u.role,
           (SELECT COALESCE(SUM(value=1),0)  FROM votes WHERE post_id=p.id) AS likes,
           (SELECT COALESCE(SUM(value=-1),0) FROM votes WHERE post_id=p.id) AS dislikes,
           (SELECT COUNT(*) FROM comments WHERE post_id=p.id) AS comments,
@@ -380,12 +407,12 @@ def query_posts(db, user, before=None, post_id=None, limit=10):
             "id": r["id"], "title": r["title"], "body": r["body"],
             "image": f"/uploads/{r['image']}" if r["image"] else None,
             "created_at": r["created_at"], "author": r["username"],
-            "author_is_admin": r["username_lc"] == ADMIN_LC,
+            "author_role": role_of(r["username_lc"], r["role"]),
             "likes": r["likes"], "dislikes": r["dislikes"], "comments": r["comments"],
             "my_vote": r["my_vote"] or 0, "my_report": bool(r["my_report"]),
-            "can_delete": bool(user and (is_admin or r["user_id"] == uid)),
-            "reports": r["reports"] if is_admin else None,
-            "report_notes": r["notes"] if is_admin else None,
+            "can_delete": bool(user and (can_mod or r["user_id"] == uid)),
+            "reports": r["reports"] if can_mod else None,
+            "report_notes": r["notes"] if can_mod else None,
         })
     return out
 
@@ -443,7 +470,7 @@ def api_delete_post(pid):
     row = db.execute("SELECT user_id, image FROM posts WHERE id=?", (pid,)).fetchone()
     if not row:
         return jsonify({"error": "Post not found."}), 404
-    if not (user["is_admin"] or row["user_id"] == user["id"]):
+    if not (user["can_moderate"] or row["user_id"] == user["id"]):
         return jsonify({"error": "You can't delete this post."}), 403
     with db:
         db.execute("DELETE FROM posts WHERE id=?", (pid,))   # votes/comments/reports cascade
@@ -477,16 +504,16 @@ def api_vote(pid):
 
 
 def comment_json(r, user):
-    return {"id": r["id"], "author": r["username"], "author_is_admin": r["username_lc"] == ADMIN_LC,
+    return {"id": r["id"], "author": r["username"], "author_role": role_of(r["username_lc"], r["role"]),
             "body": r["body"], "created_at": r["created_at"],
-            "can_delete": bool(user and (user["is_admin"] or user["id"] == r["user_id"]))}
+            "can_delete": bool(user and (user["can_moderate"] or user["id"] == r["user_id"]))}
 
 
 @app.get("/api/posts/<int:pid>/comments")
 def api_comments(pid):
     user = current_user()
     rows = get_db().execute(
-        "SELECT c.id,c.body,c.created_at,c.user_id,u.username,u.username_lc FROM comments c "
+        "SELECT c.id,c.body,c.created_at,c.user_id,u.username,u.username_lc,u.role FROM comments c "
         "JOIN users u ON u.id=c.user_id WHERE c.post_id=? ORDER BY c.id LIMIT 300", (pid,)).fetchall()
     return jsonify({"comments": [comment_json(r, user) for r in rows]})
 
@@ -505,7 +532,7 @@ def api_add_comment(pid):
     with db:
         cur = db.execute("INSERT INTO comments(post_id,user_id,body,created_at) VALUES(?,?,?,?)",
                          (pid, user["id"], body, now()))
-    r = db.execute("SELECT c.id,c.body,c.created_at,c.user_id,u.username,u.username_lc FROM comments c "
+    r = db.execute("SELECT c.id,c.body,c.created_at,c.user_id,u.username,u.username_lc,u.role FROM comments c "
                    "JOIN users u ON u.id=c.user_id WHERE c.id=?", (cur.lastrowid,)).fetchone()
     return jsonify(comment_json(r, user)), 201
 
@@ -517,7 +544,7 @@ def api_delete_comment(cid):
     row = db.execute("SELECT user_id FROM comments WHERE id=?", (cid,)).fetchone()
     if not row:
         return jsonify({"error": "Comment not found."}), 404
-    if not (user["is_admin"] or row["user_id"] == user["id"]):
+    if not (user["can_moderate"] or row["user_id"] == user["id"]):
         return jsonify({"error": "You can't delete this comment."}), 403
     with db:
         db.execute("DELETE FROM comments WHERE id=?", (cid,))
@@ -540,6 +567,32 @@ def api_report(pid):
         db.execute("INSERT OR IGNORE INTO reports(user_id,post_id,reason,created_at) VALUES(?,?,?,?)",
                    (user["id"], pid, reason, now()))
     return jsonify({"ok": True})
+
+
+@app.get("/api/mods")
+@admin_required
+def api_mods():
+    rows = get_db().execute("SELECT username FROM users WHERE role='mod' ORDER BY username_lc").fetchall()
+    return jsonify({"mods": [r["username"] for r in rows if r["username"].lower() != ADMIN_LC]})
+
+
+@app.post("/api/users/role")
+@admin_required
+def api_set_role():
+    data = request.get_json(silent=True) or {}
+    username = clean(data.get("username"))
+    role = data.get("role")
+    if role not in ("mod", "user"):
+        return jsonify({"error": "Invalid role."}), 400
+    if username.lower() == ADMIN_LC:
+        return jsonify({"error": "The admin's role can't be changed."}), 400
+    db = get_db()
+    row = db.execute("SELECT id, username FROM users WHERE username_lc=?", (username.lower(),)).fetchone()
+    if not row:
+        return jsonify({"error": f"No user named {username[:20]!r}."}), 404
+    with db:
+        db.execute("UPDATE users SET role=? WHERE id=?", (role, row["id"]))
+    return jsonify({"ok": True, "username": row["username"], "role": role})
 
 
 @app.route("/uploads/<name>")

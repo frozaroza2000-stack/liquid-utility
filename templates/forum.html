@@ -10,6 +10,8 @@
   .box{max-width:720px;margin:0 auto}
   .acct{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
   .author{font-weight:700;color:#fff}
+  .badge.mod{background:linear-gradient(180deg,#38bdf8,#0369a1)}
+  .mod-row{justify-content:space-between;padding:6px 0;border-bottom:1px solid rgba(125,211,252,.1)}
   .badge{margin-left:6px;padding:2px 8px;border-radius:99px;font-size:.65rem;font-weight:700;color:#fff;background:linear-gradient(180deg,#fbbf24,#b45309)}
   .card{background:rgba(6,15,28,.75);border:1px solid rgba(125,211,252,.25);border-radius:22px;padding:16px 18px;margin-bottom:16px;box-shadow:inset 0 1px 1px rgba(255,255,255,.15)}
   .p-head{display:flex;gap:8px;align-items:center;font-size:.85rem;margin-bottom:8px}
@@ -89,6 +91,16 @@
       <button type="button" class="liquid-btn sm green" id="repGo">Send report</button>
     </div>
   </dialog>
+  <dialog id="modDlg">
+    <h3>🛡 Moderators</h3>
+    <p class="dim" style="font-size:.82rem;margin-bottom:12px">Mods can delete any post or comment and see report reasons. Only you can add or remove mods.</p>
+    <div class="row">
+      <input class="glossy-input" id="modName" maxlength="20" placeholder="Username to promote" autocomplete="off" autocapitalize="none" spellcheck="false" style="flex:1;min-width:0">
+      <button type="button" class="liquid-btn sm green" id="modAdd">Promote</button>
+    </div>
+    <div id="modList" style="margin-top:14px"></div>
+    <div class="row" style="margin-top:14px;justify-content:flex-end"><button type="button" class="liquid-btn sm" id="modClose">Close</button></div>
+  </dialog>
   <div id="toast"></div>
 
 <script src="/static/liquid.js"></script>
@@ -129,7 +141,10 @@
     if (s < 2592000) return Math.floor(s / 86400) + 'd ago';
     return new Date(ts * 1000).toLocaleDateString();
   }
-  const nameTag = (name, admin) => el('span', { class: 'author' }, name, admin ? el('span', { class: 'badge', text: 'ADMIN' }) : null);
+  const roleOf = u => u.is_admin ? 'admin' : (u.is_mod ? 'mod' : 'user');
+  const isStaff = () => !!(me && (me.is_admin || me.is_mod));
+  const nameTag = (name, role) => el('span', { class: 'author' }, name,
+    role === 'admin' ? el('span', { class: 'badge', text: 'ADMIN' }) : (role === 'mod' ? el('span', { class: 'badge mod', text: 'MOD' }) : null));
   const chip = () => el('button', { class: 'chip', type: 'button' });
   const goLogin = () => { location.href = '/login?next=/forum'; };
 
@@ -137,7 +152,8 @@
   function renderAcct() {
     const a = $('#acct'); a.replaceChildren();
     if (me) {
-      a.append(nameTag(me.username, me.is_admin),
+      if (me.is_admin) a.append(el('button', { class: 'liquid-btn sm', type: 'button', text: '🛡 Mods', onclick: openMods }));
+      a.append(nameTag(me.username, roleOf(me)),
         el('button', { class: 'liquid-btn sm', type: 'button', text: 'Logout', onclick: async () => {
           await api('/api/logout', { method: 'POST' }).catch(() => {});
           location.reload();
@@ -163,10 +179,34 @@
     dlg.showModal();
   }
 
+  // ---- moderator management (admin only) ----
+  const modDlg = $('#modDlg');
+  $('#modClose').onclick = () => modDlg.close();
+  async function loadMods() {
+    const list = $('#modList'); list.replaceChildren();
+    try {
+      const d = await api('/api/mods');
+      if (!d.mods.length) list.append(el('p', { class: 'dim', text: 'No moderators yet.' }));
+      d.mods.forEach(n => list.append(el('div', { class: 'row mod-row' },
+        nameTag(n, 'mod'),
+        el('button', { class: 'liquid-btn sm', type: 'button', text: 'Demote', onclick: () => setRole(n, 'user') }))));
+    } catch (e) { toast(e.message); }
+  }
+  async function setRole(username, role) {
+    try {
+      const d = await api('/api/users/role', jsonOpts('POST', { username, role }));
+      toast(d.username + (role === 'mod' ? ' is now a moderator.' : ' is no longer a moderator.'));
+      $('#modName').value = ''; loadMods();
+    } catch (e) { toast(e.message); }
+  }
+  $('#modAdd').onclick = () => { const n = $('#modName').value.trim(); if (n) setRole(n, 'mod'); };
+  $('#modName').onkeydown = e => { if (e.key === 'Enter') $('#modAdd').click(); };
+  function openMods() { loadMods(); modDlg.showModal(); }
+
   // ---- comments ----
   function commentNode(c, onDelete) {
     const row = el('div', { class: 'c-item' },
-      el('div', { class: 'c-meta' }, nameTag(c.author, c.author_is_admin), el('span', { class: 'dim', text: ago(c.created_at) })),
+      el('div', { class: 'c-meta' }, nameTag(c.author, c.author_role), el('span', { class: 'dim', text: ago(c.created_at) })),
       el('div', { class: 'c-text', text: c.body }));
     if (c.can_delete) {
       row.firstChild.append(el('button', { class: 'c-del', type: 'button', text: 'Delete', onclick: async () => {
@@ -187,8 +227,8 @@
     };
     const paintC = () => { cBtn.textContent = '💬 ' + p.comments; };
     const paintR = () => {
-      rBtn.textContent = '🚩 ' + (me && me.is_admin ? p.reports : (p.my_report ? 'Reported' : 'Report'));
-      rBtn.disabled = !!p.my_report && !(me && me.is_admin);
+      rBtn.textContent = '🚩 ' + (isStaff() ? p.reports : (p.my_report ? 'Reported' : 'Report'));
+      rBtn.disabled = !!p.my_report && !isStaff();
     };
     paintVotes(); paintC(); paintR();
 
@@ -230,11 +270,11 @@
     };
 
     const card = el('article', { class: 'card' },
-      el('div', { class: 'p-head' }, nameTag(p.author, p.author_is_admin), el('span', { class: 'dim', text: ago(p.created_at) })),
+      el('div', { class: 'p-head' }, nameTag(p.author, p.author_role), el('span', { class: 'dim', text: ago(p.created_at) })),
       el('h3', { class: 'p-title', text: p.title }),
       p.body ? el('p', { class: 'p-body', text: p.body }) : null,
       p.image ? el('a', { href: p.image, target: '_blank', rel: 'noopener' }, el('img', { class: 'p-img', src: p.image, loading: 'lazy', alt: p.title })) : null,
-      (me && me.is_admin && p.report_notes) ? el('details', { class: 'rep' }, el('summary', { text: 'Reports (' + p.reports + ')' }), el('pre', { text: p.report_notes })) : null,
+      (isStaff() && p.report_notes) ? el('details', { class: 'rep' }, el('summary', { text: 'Reports (' + p.reports + ')' }), el('pre', { text: p.report_notes })) : null,
       el('div', { class: 'actions' }, likeB, disB, cBtn, rBtn,
         p.can_delete ? el('button', { class: 'chip danger', type: 'button', text: '🗑 Delete', onclick: async () => {
           if (!confirm('Delete this post permanently?')) return;
