@@ -6,6 +6,10 @@
 <meta name="theme-color" content="#060b14">
 <title>Liquid Utility Hub</title>
 <link rel="stylesheet" href="/static/liquid.css">
+<link rel="icon" type="image/png" href="/static/roblo-no-bg.png">
+<link rel="apple-touch-icon" href="/static/roblo-no-bg.png">
+<script src="/static/liquid.js"></script>
+<script src="/static/splash.js"></script>
 <style>
   body{overflow:hidden}
   .orb{position:absolute;border-radius:50%;filter:blur(70px);opacity:.45;pointer-events:none;will-change:transform;animation:floatOrb 12s infinite alternate ease-in-out}
@@ -14,6 +18,7 @@
   @keyframes floatOrb{to{transform:translate3d(35px,-30px,0) scale(1.08)}}
   @media (max-width:600px){.orb{filter:blur(45px);opacity:.35}}
   .hub{position:relative;z-index:2;max-width:680px;padding:56px 32px 44px;text-align:center}
+  .hub-logo{display:block;width:min(240px,62%);margin:0 auto 14px;filter:drop-shadow(0 6px 18px rgba(56,189,248,.35))}
   h1{font-size:clamp(1.6rem,6vw,2.1rem);font-weight:700;letter-spacing:.5px;margin-bottom:10px;background:linear-gradient(135deg,#fff 20%,#7dd3fc 100%);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent}
   .subtitle{color:var(--dim);font-size:.95rem;margin-bottom:34px}
   .button-grid{display:flex;flex-wrap:wrap;gap:18px;justify-content:center}
@@ -35,6 +40,7 @@
   <main class="glossy-frame hub">
     <div class="corner l" id="acct"></div>
     <div class="corner r"><button class="chip-btn" id="soundBtn" type="button">🔊 Sound: ON</button></div>
+    <img class="hub-logo" src="/static/roblo-no-bg.png" alt="Roblo! Studio">
     <h1>Liquid Utility Suite</h1>
     <p class="subtitle">Select a fluid tool below to launch</p>
     <div class="button-grid">
@@ -44,7 +50,6 @@
     </div>
   </main>
 
-<script src="/static/liquid.js"></script>
 <script>
   const sb = document.getElementById('soundBtn');
   const paintSound = () => sb.textContent = SFX.enabled ? '🔊 Sound: ON' : '🔇 Sound: OFF';
@@ -61,7 +66,10 @@
   fetch('/api/me').then(r => r.json()).then(d => {
     const box = document.getElementById('acct');
     if (d.user) {
-      box.textContent = '👤 ' + d.user.username + (d.user.is_admin ? ' ★' : '');
+      const a = document.createElement('a');
+      a.href = '/settings'; a.className = 'chip-btn';
+      a.textContent = '👤 ' + d.user.username + (d.user.is_admin ? ' ★' : (d.user.is_mod ? ' 🛡' : ''));
+      box.append(a);
     } else {
       const a = document.createElement('a');
       a.href = '/login'; a.className = 'chip-btn'; a.textContent = '🔑 Sign in';

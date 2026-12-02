@@ -31,6 +31,10 @@
   };
   window.SFX = {
     play(n) { const p = P[n]; if (p) tone(p[0], p[1], p[2], p[3]); },
+    tone,
+    arp(notes, step, dur, vol) { notes.forEach((f, i) => setTimeout(() => tone(f, f * 1.02, dur, vol), i * step * 1000)); },
+    prime() { audio(); },
+    get unlocked() { return !!ctx && ctx.state === 'running'; },
     get enabled() { return on; },
     toggle() { on = !on; try { localStorage.setItem('sfx', on ? 'on' : 'off'); } catch (e) {} return on; }
   };
@@ -48,6 +52,15 @@
     if (e.relatedTarget && t.contains(e.relatedTarget)) return;
     SFX.play('hover');
   }, { passive: true });
+
+  // Small toast message used by several pages
+  let toastTimer;
+  window.toast = function (msg) {
+    let t = document.getElementById('toast');
+    if (!t) { t = document.createElement('div'); t.id = 'toast'; document.body.append(t); }
+    t.textContent = msg; t.classList.add('show');
+    clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), 3200);
+  };
 
   // Sliding pill switch. The pill is positioned purely with CSS variables (--n, --i), no resize logic needed.
   window.Switch = {

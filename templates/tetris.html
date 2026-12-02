@@ -6,6 +6,10 @@
 <meta name="theme-color" content="#050a12">
 <title>Glossy Liquid Tetris</title>
 <link rel="stylesheet" href="/static/liquid.css">
+<link rel="icon" type="image/png" href="/static/roblo-no-bg.png">
+<link rel="apple-touch-icon" href="/static/roblo-no-bg.png">
+<script src="/static/liquid.js"></script>
+<script src="/static/splash.js"></script>
 <style>
   html,body{overscroll-behavior:none}
   .box{width:auto;max-width:100%;padding:22px 26px}
@@ -65,7 +69,6 @@
     <div class="hint">← → Move &nbsp;|&nbsp; ↑ Rotate &nbsp;|&nbsp; ↓ Soft Drop &nbsp;|&nbsp; Space Hard Drop</div>
   </main>
 
-<script src="/static/liquid.js"></script>
 <script>
   const canvas = document.getElementById('board'), ctx = canvas.getContext('2d');
   const nextCanvas = document.getElementById('nextCanvas'), nextCtx = nextCanvas.getContext('2d');

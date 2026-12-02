@@ -6,12 +6,16 @@
 <meta name="theme-color" content="#060b14">
 <title>Liquid Media Downloader</title>
 <link rel="stylesheet" href="/static/liquid.css">
+<link rel="icon" type="image/png" href="/static/roblo-no-bg.png">
+<link rel="apple-touch-icon" href="/static/roblo-no-bg.png">
+<script src="/static/liquid.js"></script>
+<script src="/static/splash.js"></script>
 <style>
   .box{max-width:640px}
   .action-area{display:flex;flex-direction:column;gap:14px;margin-top:24px}
   .main-dl{width:100%;padding:16px;font-size:1.08rem}
   #redownloadBtn{display:none;width:100%}
-  #qualityGroup{margin-top:18px}
+  #qualityGroup,#fpsGroup{margin-top:18px}
 </style>
 </head>
 <body>
@@ -41,6 +45,15 @@
       <div class="liquid-switch" id="qualitySwitch"></div>
     </div>
 
+    <div id="fpsGroup">
+      <span class="switch-label">Frame Rate <span class="dim">(30 fps = smaller file)</span></span>
+      <div class="liquid-switch" id="fpsSwitch">
+        <div class="switch-pill"></div>
+        <div class="switch-opt active" data-val="30">30 fps</div>
+        <div class="switch-opt" data-val="60">60 fps</div>
+      </div>
+    </div>
+
     <div class="action-area">
       <button type="button" id="downloadBtn" class="liquid-btn main-dl">⬇ Process &amp; Download</button>
       <button type="button" id="redownloadBtn" class="liquid-btn green">🔄 Re-download (<span id="timerText">60</span>s)</button>
@@ -48,10 +61,9 @@
     </div>
   </main>
 
-<script src="/static/liquid.js"></script>
 <script>
   const $ = id => document.getElementById(id);
-  const state = { format: 'mp4', quality: 'HD' };
+  const state = { format: 'mp4', quality: 'HD', fps: '30' };
   let activeUrl = null, timer = null;
 
   const QUALITY = {
@@ -62,6 +74,7 @@
   function renderQuality(fmt) {
     const cfg = QUALITY[fmt];
     $('qualityGroup').style.display = cfg ? 'block' : 'none';   // WAV is lossless: no quality choice
+    $('fpsGroup').style.display = fmt === 'mp4' ? 'block' : 'none';   // frame rate only matters for video
     if (!cfg) { state.quality = ''; return; }
     $('qualityLabel').textContent = cfg.label;
     const box = $('qualitySwitch');
@@ -78,6 +91,7 @@
   }
 
   Switch.init($('formatSwitch'), v => { state.format = v; renderQuality(v); });
+  Switch.init($('fpsSwitch'), v => state.fps = v);
   renderQuality('mp4');
 
   function startCountdown(sec) {
@@ -107,12 +121,12 @@
     try {
       const res = await fetch('/api/download', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ url, format: state.format, quality: state.quality })
+        body: JSON.stringify({ url, format: state.format, quality: state.quality, fps: state.fps })
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || 'Download failed.');
       activeUrl = data.download_url;
-      st.textContent = 'Ready! Downloading to your device...';
+      st.textContent = 'Ready! Saving "' + (data.filename || 'file') + '"';
       SFX.play('clear');
       saveFile(activeUrl);
       startCountdown(data.expires_in || 60);

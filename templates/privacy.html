@@ -1,0 +1,101 @@
+{% extends "legal_base.html" %}
+{% block title %}Privacy Policy{% endblock %}
+{% block heading %}Privacy Policy{% endblock %}
+{% block other_href %}/terms{% endblock %}
+{% block other_label %}Terms of Service →{% endblock %}
+{% block body %}
+<p>This Privacy Policy explains what information the Liquid Utility Suite website (the "Service") collects, why we collect it, how it is used and protected, and the choices you have. We have tried to keep it accurate and specific: the Service does not run advertising, does not use analytics or tracking services, and does not sell personal information.</p>
+
+<div class="card toc"><ol>
+<li><a href="#p1">Who is responsible</a></li><li><a href="#p2">Information we collect</a></li><li><a href="#p3">How we use information</a></li>
+<li><a href="#p4">Legal bases</a></li><li><a href="#p5">Who can see or receives your information</a></li><li><a href="#p6">Cookies and local storage</a></li>
+<li><a href="#p7">IP addresses and network bans</a></li><li><a href="#p8">How long we keep information</a></li><li><a href="#p9">Your rights and choices</a></li>
+<li><a href="#p10">Account deletion</a></li><li><a href="#p11">The media downloader</a></li><li><a href="#p12">Security</a></li>
+<li><a href="#p13">Children</a></li><li><a href="#p14">International users</a></li><li><a href="#p15">Changes to this policy</a></li><li><a href="#p16">Contact</a></li></ol></div>
+
+<h2 id="p1">1. Who is responsible</h2>
+<p>The Service is operated by an individual (the "Administrator", forum username <b>{{ admin_name }}</b>) as a personal project, and runs on privately owned equipment. The Administrator is the controller of the personal information described here. "We" and "us" mean the Administrator and the volunteer moderators who help run the Service.</p>
+
+<h2 id="p2">2. Information we collect</h2>
+<p><b>Account information.</b> When you register we collect a username and a password. Your password is never stored in readable form: we store only a salted, slow, one-way hash (PBKDF2-SHA256). We also store the date your account was created, your role (user, moderator or administrator), and a status record if your account is suspended (end date, reason, and the staff member who applied it) or if you request deletion. We do not ask for your real name, email address, phone number or date of birth.</p>
+<p><b>Content you provide.</b> Posts (title, description, tags, optional link, and optional image, GIF or video file), comments, likes and dislikes, and reports you submit, including any reasons you write. Posts, comments, usernames and uploaded files are public to anyone who can reach the forum. Likes and dislikes are linked to your account so each person can vote once; other users see only totals. Reports are visible only to staff.</p>
+<p><b>Session information.</b> When you sign in we create a random session token. Your browser keeps the token in a cookie, and we store only a hash of it, along with its expiry date, so that you stay signed in for up to 30 days.</p>
+<p><b>Network information.</b> To prevent abuse and to enforce bans, we record a salted one-way hash of the network (IP address) you last used with your account. We do not store your readable IP address in the database. (Details in Section 7.) Like any web service, the server and the services in front of it process IP addresses and request details to deliver pages; see Section 5.</p>
+<p><b>Activity timestamps.</b> To enforce the {{ cooldown }}-second posting and commenting cooldowns, we store the time of your last post and last comment.</p>
+<p><b>Information we do not collect.</b> We do not use advertising identifiers, third-party analytics, fingerprinting or social-media tracking pixels.</p>
+
+<h2 id="p3">3. How we use information</h2>
+<ul>
+<li>To create and secure your account, sign you in and keep you signed in.</li>
+<li>To run the forum: show posts, comments, votes and search results, and apply cooldowns and size limits.</li>
+<li>To moderate: review reports, remove content, apply temporary or permanent suspensions, and enforce IP bans.</li>
+<li>To protect the Service and its users against spam, abuse, fraud, ban evasion and security threats.</li>
+<li>To let you manage your account (change your password, sign out other devices, download your data, request deletion).</li>
+<li>To comply with legal obligations and respond to lawful requests.</li>
+</ul>
+<p>We do not use your information for advertising, we do not build advertising profiles, and we do not sell or rent it.</p>
+
+<h2 id="p4">4. Legal bases</h2>
+<p>If the General Data Protection Regulation (GDPR), the UK GDPR or a similar law applies to you, we rely on: <b>performance of a contract</b> (providing the account and forum you signed up for); <b>legitimate interests</b> (security, abuse prevention, moderation and keeping banned users out, balanced against your rights); <b>legal obligation</b> (where we must keep or disclose information); and <b>consent</b> where we ask for it. You can object to processing based on legitimate interests; see Section 9.</p>
+
+<h2 id="p5">5. Who can see or receives your information</h2>
+<ul>
+<li><b>The public and other users:</b> your username, role badge, posts, comments, uploaded files and the dates they were posted.</li>
+<li><b>Staff (moderators and the Administrator):</b> everything public, plus reports and their reasons, and the ability to see which accounts are suspended and why. The Administrator can access the database and server files.</li>
+<li><b>Cloudflare:</b> the Service is reachable through a Cloudflare tunnel. Cloudflare carries web traffic between you and the server and therefore processes your IP address and request data under its own privacy policy. It can see unencrypted traffic that passes through its network.</li>
+<li><b>Video platforms:</b> if a post contains a YouTube link, the post shows an embedded player from YouTube's privacy-enhanced domain. Loading it connects your browser to Google/YouTube, which may collect data such as your IP address and set cookies, under Google's policies. Links in posts to other sites are plain links; nothing is sent to them unless you click.</li>
+<li><b>Legal and safety disclosures:</b> we may disclose information if required by law or valid legal process, or if reasonably necessary to protect people from serious harm (for example, reports of child sexual abuse material to the appropriate authorities).</li>
+</ul>
+<p>We do not sell or share personal information with advertisers or data brokers.</p>
+
+<h2 id="p6">6. Cookies and local storage</h2>
+<ul>
+<li><b>liquid_session</b> (cookie): keeps you signed in. It is strictly necessary, HttpOnly (not readable by page scripts), SameSite=Lax, marked Secure on HTTPS, and expires after 30 days or when you sign out.</li>
+<li><b>sfx</b> (local storage): remembers whether you turned interface sounds on or off. It is never sent to the server.</li>
+<li><b>liquid_splash_v1</b> (session storage): remembers that the welcome animation has already played in this browser tab session. It is cleared when you close the tab.</li>
+</ul>
+<p>We do not use advertising or analytics cookies. Because the only cookie is strictly necessary to provide the service you request, we do not show a cookie banner. The browser may also cache pages and files to load the Service faster.</p>
+
+<h2 id="p7">7. IP addresses and network bans</h2>
+<p>When you sign in or perform an action while signed in, we compute a one-way hash of your network address (for IPv6, of its /64 network prefix) combined with a secret value that is stored separately on the server, and save it on your account as the "last network". This lets staff block a network that is used for serious abuse without the database containing readable IP addresses. If staff ban a network, the hash is added to a ban list together with the username it belonged to, the reason, the staff member's name and the date. Requests from a banned network are refused for the whole Service. We keep ban-list entries after account deletion so that the ban continues to work, until staff lift it. A hash is still personal information in some laws, because it can identify the same network again; that is the purpose of it. Please note that people who share a network can be affected by a ban on that network.</p>
+
+<h2 id="p8">8. How long we keep information</h2>
+<ul>
+<li><b>Account, posts, comments, votes, reports and uploaded files:</b> until you or staff delete them, or until your account is deleted (Section 10).</li>
+<li><b>Sessions:</b> until they expire (30 days) or you sign out; signing out everywhere, or changing your password, ends other sessions.</li>
+<li><b>Suspension records:</b> while the suspension applies, and for as long as the account exists.</li>
+<li><b>Ban-list entries:</b> until staff remove them.</li>
+<li><b>Backups, caches and server logs:</b> the equipment that runs the Service may keep ordinary operating logs (for example connection details and requested addresses) and backups for a limited time determined by that equipment. Deleted content may remain in backups until they are overwritten.</li>
+</ul>
+
+<h2 id="p9">9. Your rights and choices</h2>
+<ul>
+<li><b>Access and portability:</b> download your posts and comments as a file from Settings.</li>
+<li><b>Correction:</b> you can edit your own posts, and change your password in Settings.</li>
+<li><b>Deletion:</b> delete your own posts and comments at any time, or request deletion of your whole account (Section 10).</li>
+<li><b>Objection and restriction:</b> you can ask us to stop or limit certain processing where the law gives you that right.</li>
+<li><b>Complaints:</b> if you are in the EU, UK or a similar region you may complain to your local data-protection authority.</li>
+</ul>
+<p>To use a right that Settings does not cover, contact us (Section 16). We may need to verify that you control the account. Some information may be kept where we are legally allowed or required to (for example, to enforce a ban or protect against abuse).</p>
+
+<h2 id="p10">10. Account deletion</h2>
+<p>You can request deletion of your account from Settings by confirming your password. After a {{ grace_days }}-day grace period the account is permanently deleted, together with your posts, comments, votes, reports, sessions and uploaded files. You can cancel during the grace period by signing in and choosing "Cancel deletion". The administrator account cannot be deleted from Settings. Deletion cannot be undone.</p>
+
+<h2 id="p11">11. The media downloader</h2>
+<p>The downloader does not require an account and is not linked to your account. When you submit a link (YouTube, TikTok or Spotify), our server contacts that website to fetch the media; the site can therefore see a request from our server, not from you. For Spotify links we ask Spotify's public service for the track title. The fetched file is kept only so you can download it, and is automatically deleted about 60 seconds after its last access. We do not keep a list of what you download. Ordinary server logs (Section 8) may still record that a request was made.</p>
+
+<h2 id="p12">12. Security</h2>
+<p>We use measures that include salted password hashing, hashed session tokens, HttpOnly and SameSite cookies, HTTPS through Cloudflare, checks on uploaded files, request-origin checks and rate limits. The Service is run by an individual on personal equipment, and no system is completely secure; we cannot guarantee absolute security. Please use a unique password, and report any security problem to the Administrator.</p>
+
+<h2 id="p13">13. Children</h2>
+<p>The Service is not intended for children under 13 and we do not knowingly collect their information. If you believe a child under 13 has an account, contact us and we will delete it. Users under the age of majority need a parent's or guardian's permission. Do not post personal information about yourself or others in public posts.</p>
+
+<h2 id="p14">14. International users</h2>
+<p>The Service runs on equipment in the Administrator's location, and traffic passes through Cloudflare's global network. If you use the Service from another country, your information will be transferred to and processed in other countries, which may have different data-protection laws than yours.</p>
+
+<h2 id="p15">15. Changes to this policy</h2>
+<p>We may update this policy as the Service changes. The date at the top shows the latest update. Where changes are significant we will say so on the Service. Continuing to use the Service after an update means you accept it.</p>
+
+<h2 id="p16">16. Contact</h2>
+<p>For privacy questions or requests: {% if contact_email %}email <a class="inline" href="mailto:{{ contact_email }}">{{ contact_email }}</a>, or {% endif %}send a message to the user <b>{{ admin_name }}</b> on the forum. See also our <a class="inline" href="/terms">Terms of Service</a>.</p>
+{% endblock %}

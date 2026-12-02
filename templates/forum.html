@@ -6,72 +6,105 @@
 <meta name="theme-color" content="#060b14">
 <title>Forum - Liquid Utility Suite</title>
 <link rel="stylesheet" href="/static/liquid.css">
+<link rel="icon" type="image/png" href="/static/roblo-no-bg.png">
+<script src="/static/liquid.js"></script>
+<script src="/static/splash.js"></script>
 <style>
-  .box{max-width:720px;margin:0 auto}
-  .acct{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  .wrap{width:100%;max-width:720px;margin:0 auto}
+  .box{max-width:720px;padding:22px 22px 8px}
+  /* sticky header: stays on screen while the feed scrolls */
+  .bar{position:sticky;top:calc(6px + env(safe-area-inset-top));z-index:30;margin-bottom:12px;padding:10px 14px 8px;background:var(--glass-dark);-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);border:1px solid var(--glass-border);border-radius:26px;box-shadow:0 12px 34px rgba(0,0,0,.6),inset 0 1px 1px rgba(255,255,255,.2)}
+  .bar .top-bar{margin-bottom:8px;flex-wrap:nowrap}
+  .acct{display:flex;gap:6px;align-items:center;flex-wrap:wrap;justify-content:flex-end}
+  .search input{padding:10px 16px;border-radius:16px;font-size:.92rem}
+  .loadbar{height:3px;border-radius:3px;overflow:hidden;margin-top:8px;opacity:0;transition:opacity .2s;background:rgba(125,211,252,.12)}
+  .loadbar.on{opacity:1}
+  .loadbar i{display:block;height:100%;width:35%;border-radius:3px;background:linear-gradient(90deg,#0284c7,#7dd3fc);animation:slide 1s infinite ease-in-out}
+  @keyframes slide{from{transform:translateX(-100%)}to{transform:translateX(300%)}}
+  .liquid-btn.sm{white-space:nowrap}
+  @media (max-width:520px){.brand,.t,.acct .author{display:none}.box{padding:16px 12px 6px}.bar{padding:8px 10px 6px}.bar .top-bar{gap:6px}}
+
   .author{font-weight:700;color:#fff}
-  .badge.mod{background:linear-gradient(180deg,#38bdf8,#0369a1)}
-  .mod-row{justify-content:space-between;padding:6px 0;border-bottom:1px solid rgba(125,211,252,.1)}
-  .badge{margin-left:6px;padding:2px 8px;border-radius:99px;font-size:.65rem;font-weight:700;color:#fff;background:linear-gradient(180deg,#fbbf24,#b45309)}
-  .card{background:rgba(6,15,28,.75);border:1px solid rgba(125,211,252,.25);border-radius:22px;padding:16px 18px;margin-bottom:16px;box-shadow:inset 0 1px 1px rgba(255,255,255,.15)}
-  .p-head{display:flex;gap:8px;align-items:center;font-size:.85rem;margin-bottom:8px}
+  .post{content-visibility:auto;contain-intrinsic-size:auto 320px}
+  .p-head{display:flex;gap:8px;align-items:center;font-size:.85rem;margin-bottom:8px;flex-wrap:wrap}
   .p-title{font-size:1.15rem;color:#fff;margin-bottom:6px;overflow-wrap:anywhere}
   .p-body{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.5;color:#cbd5e1;margin-bottom:10px}
-  .p-img{display:block;width:100%;max-height:480px;object-fit:contain;background:rgba(3,8,16,.8);border-radius:14px;margin-bottom:10px}
+  a.tag{color:#38bdf8;font-weight:600;text-decoration:none}
+  a.tag:active{color:#bae6fd}
+  .p-media{display:block;width:100%;max-height:480px;object-fit:contain;background:rgba(3,8,16,.8);border-radius:14px;margin-bottom:10px}
+  .yt{position:relative;aspect-ratio:16/9;margin-bottom:10px;border-radius:14px;overflow:hidden;background:#000}
+  .yt iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
+  .link-chip{display:inline-block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-bottom:10px;padding:6px 14px;border-radius:99px;font-size:.82rem;color:#7dd3fc;text-decoration:none;background:rgba(125,211,252,.1);border:1px solid rgba(125,211,252,.3)}
   .actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
   .chip{padding:7px 13px;font-size:.85rem;font-weight:600;color:#bae6fd;background:rgba(125,211,252,.1);border:1px solid rgba(125,211,252,.3);border-radius:99px;cursor:pointer;transition:background .2s,transform .2s}
   .chip:active{transform:scale(.93)}
   .chip.on{background:rgba(56,189,248,.45);color:#fff;border-color:#bae6fd}
-  .chip.danger{margin-left:auto;color:#fecaca;border-color:rgba(248,113,113,.5);background:rgba(220,38,38,.15)}
+  .chip.danger{color:#fecaca;border-color:rgba(248,113,113,.5);background:rgba(220,38,38,.15)}
+  .chip.push{margin-left:auto}
   .chip:disabled{opacity:.6}
   .comments{margin-top:12px;padding-top:12px;border-top:1px solid rgba(125,211,252,.15)}
   .c-item{padding:8px 0;font-size:.9rem;border-bottom:1px solid rgba(125,211,252,.08)}
-  .c-meta{display:flex;gap:8px;align-items:center;font-size:.78rem;margin-bottom:2px}
+  .c-meta{display:flex;gap:8px;align-items:center;font-size:.78rem;margin-bottom:2px;flex-wrap:wrap}
   .c-text{white-space:pre-wrap;overflow-wrap:anywhere;color:#cbd5e1}
-  .c-del{margin-left:auto;background:none;border:none;color:#fca5a5;cursor:pointer;font-size:.78rem}
+  .c-btn{background:none;border:none;color:#fca5a5;cursor:pointer;font-size:.78rem}
+  .c-btn.first{margin-left:auto}
   .c-form{display:flex;gap:8px;margin-top:10px}
   .c-form .glossy-input{padding:10px 14px;border-radius:16px;font-size:.92rem}
   details.rep{margin:8px 0;font-size:.8rem;color:#fca5a5}
   details.rep pre{white-space:pre-wrap;margin-top:4px;color:#fecaca}
   #composer{display:none}
   #composer.open{display:block}
-  .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
   #preview{display:none;max-width:100%;max-height:200px;border-radius:12px;margin-top:10px}
+  .prog{display:none;height:6px;border-radius:6px;overflow:hidden;margin-top:12px;background:rgba(125,211,252,.15)}
+  .prog i{display:block;height:100%;width:0;background:linear-gradient(90deg,#0284c7,#7dd3fc);transition:width .15s}
   #newBtn{width:100%;margin-bottom:16px;padding:14px}
-  dialog{margin:auto;width:min(420px,92vw);padding:22px;color:#e0f2fe;background:rgba(10,19,34,.96);border:1px solid var(--glass-border);border-radius:24px}
-  dialog::backdrop{background:rgba(0,0,0,.6);-webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px)}
-  dialog h3{margin-bottom:12px}
-  #toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%) translateY(30px);opacity:0;max-width:90vw;padding:10px 18px;border-radius:16px;background:rgba(10,19,34,.96);border:1px solid var(--glass-border);color:#fff;font-size:.9rem;transition:.3s;pointer-events:none;z-index:50}
-  #toast.show{opacity:1;transform:translateX(-50%)}
-  #sentinel{padding:16px 0 30px;cursor:default}
+  .skel{height:150px;border-radius:22px;margin-bottom:16px;background:linear-gradient(100deg,rgba(125,211,252,.05) 30%,rgba(125,211,252,.16) 50%,rgba(125,211,252,.05) 70%);background-size:200% 100%;animation:shimmer 1.2s infinite linear}
+  @keyframes shimmer{to{background-position:-200% 0}}
+  #qinfo{display:none;margin-bottom:12px;font-size:.85rem;color:var(--sky)}
+  #qinfo button{margin-left:8px;background:none;border:none;color:#fca5a5;cursor:pointer;font-size:.85rem}
+  #sentinel{padding:10px 0 26px}
+  /* moderation panel */
+  .small{font-size:.78rem}
+  .rep-item{padding:10px 0;border-bottom:1px solid rgba(125,211,252,.12)}
+  .rep-head{font-weight:600;overflow-wrap:anywhere;margin-bottom:2px}
+  .notes{white-space:pre-wrap;font-size:.78rem;color:#fecaca;margin:4px 0 8px}
+  .mrow{display:flex;justify-content:space-between;gap:10px;align-items:center;padding:7px 0;border-bottom:1px solid rgba(125,211,252,.1);font-size:.88rem}
+  .mrow>div{min-width:0;overflow-wrap:anywhere}
+  dialog select{width:100%}
+  dialog h4{margin:16px 0 6px;color:#bae6fd;font-size:.95rem}
 </style>
 </head>
 <body class="top">
-  <main class="glossy-frame box">
+<div class="wrap">
+  <header class="bar">
     <div class="top-bar">
-      <a href="/" class="liquid-btn sm">← Main Menu</a>
+      <a href="/" class="liquid-btn sm" aria-label="Main menu">←<span class="t">&nbsp;Menu</span></a>
       <span class="brand">💬 Forum</span>
       <div class="acct" id="acct"></div>
     </div>
+    <div class="search"><input class="glossy-input" id="q" type="search" maxlength="100" placeholder="🔍 Search posts or #tags" autocomplete="off" enterkeyhint="search"></div>
+    <div class="loadbar" id="loadbar"><i></i></div>
+  </header>
 
+  <main class="glossy-frame box">
+    <div id="banner"></div>
     <button type="button" class="liquid-btn" id="newBtn">➕ New Post</button>
 
     <form id="postForm" novalidate>
       <div id="composer" class="card">
-        <div class="field">
-          <label class="lbl" for="pTitle">Title</label>
-          <input class="glossy-input" id="pTitle" maxlength="120" placeholder="Give your post a title" autocomplete="off">
-        </div>
-        <div class="field">
-          <label class="lbl" for="pBody">Description</label>
-          <textarea class="glossy-input" id="pBody" maxlength="5000" placeholder="What's on your mind?"></textarea>
-        </div>
+        <div class="field"><label class="lbl" for="pTitle">Title</label>
+          <input class="glossy-input" id="pTitle" maxlength="120" placeholder="Give your post a title" autocomplete="off"></div>
+        <div class="field"><label class="lbl" for="pBody">Description <span class="dim">(use #tags to make it easy to find)</span></label>
+          <textarea class="glossy-input" id="pBody" maxlength="5000" placeholder="What's on your mind?"></textarea></div>
+        <div class="field"><label class="lbl" for="pLink">Link <span class="dim">(optional, YouTube links play inside the post)</span></label>
+          <input class="glossy-input" id="pLink" type="url" maxlength="300" inputmode="url" placeholder="https://..." autocomplete="off" autocapitalize="none"></div>
         <div class="row">
-          <label for="pImg" class="liquid-btn sm">🖼 Add image</label>
-          <input type="file" id="pImg" accept="image/png,image/jpeg,image/gif,image/webp" hidden>
-          <span class="dim" style="font-size:.8rem">PNG, JPG, GIF or WEBP, up to 20MB</span>
+          <label for="pFile" class="liquid-btn sm">📎 Add image, GIF or video</label>
+          <input type="file" id="pFile" accept="image/png,image/jpeg,image/gif,image/webp,video/mp4,video/quicktime,video/webm" hidden>
+          <span class="dim small">Up to 20MB</span>
         </div>
-        <img id="preview" alt="Selected image preview">
+        <img id="preview" alt="Selected file preview">
+        <div class="prog" id="prog"><i></i></div>
         <div class="row" style="margin-top:14px">
           <button type="submit" class="liquid-btn green" id="postBtn">Publish</button>
           <button type="button" class="liquid-btn sm" id="cancelBtn">Cancel</button>
@@ -79,37 +112,73 @@
       </div>
     </form>
 
+    <div id="qinfo"></div>
     <div id="feed"></div>
+    <div id="skels"></div>
     <div id="sentinel" class="status-text"></div>
   </main>
+</div>
 
-  <dialog id="repDlg">
-    <h3>🚩 Report this post</h3>
-    <textarea class="glossy-input" id="repReason" maxlength="200" placeholder="Why are you reporting it? (optional)"></textarea>
-    <div class="row" style="margin-top:14px;justify-content:flex-end">
-      <button type="button" class="liquid-btn sm" id="repCancel">Cancel</button>
-      <button type="button" class="liquid-btn sm green" id="repGo">Send report</button>
+<dialog id="repDlg">
+  <h3 id="repTitle">🚩 Report</h3>
+  <textarea class="glossy-input" id="repReason" maxlength="200" placeholder="Why are you reporting it? (optional)"></textarea>
+  <div class="row" style="margin-top:14px;justify-content:flex-end">
+    <button type="button" class="liquid-btn sm" id="repCancel">Cancel</button>
+    <button type="button" class="liquid-btn sm green" id="repGo">Send report</button>
+  </div>
+</dialog>
+
+<dialog id="modDlg" class="wide">
+  <h3>🛡 Moderation</h3>
+  <div class="liquid-switch" id="modTabs" style="margin-bottom:14px">
+    <div class="switch-pill"></div>
+    <div class="switch-opt active" data-val="reports">Reports</div>
+    <div class="switch-opt" data-val="users">Users</div>
+    <div class="switch-opt" data-val="mods">Mods</div>
+  </div>
+
+  <section id="tab-reports"><div id="repList"></div></section>
+
+  <section id="tab-users" hidden>
+    <div class="field"><label class="lbl" for="suName">Username</label>
+      <input class="glossy-input" id="suName" maxlength="20" placeholder="Who?" autocomplete="off" autocapitalize="none" spellcheck="false"></div>
+    <div class="field"><label class="lbl" for="suDur">Duration</label>
+      <select class="glossy-input" id="suDur">
+        <option value="1">1 hour</option><option value="6">6 hours</option><option value="24" selected>24 hours</option>
+        <option value="168">7 days</option><option value="720">30 days</option><option value="-1">Permanent</option>
+      </select></div>
+    <div class="field"><label class="lbl" for="suReason">Reason <span class="dim">(shown to the user)</span></label>
+      <input class="glossy-input" id="suReason" maxlength="200" placeholder="Optional" autocomplete="off"></div>
+    <div class="row">
+      <button type="button" class="liquid-btn sm danger" id="suGo">Suspend</button>
+      <button type="button" class="liquid-btn sm green" id="suLift">Lift suspension</button>
+      <button type="button" class="liquid-btn sm danger" id="suIp">🚫 Ban IP</button>
     </div>
-  </dialog>
-  <dialog id="modDlg">
-    <h3>🛡 Moderators</h3>
-    <p class="dim" style="font-size:.82rem;margin-bottom:12px">Mods can delete any post or comment and see report reasons. Only you can add or remove mods.</p>
+    <p class="dim small" style="margin-top:8px">Suspended users can read but can't post, comment, vote or report. "Ban IP" permanently blocks the user's network from the whole site and suspends the account.</p>
+    <h4>Suspended accounts</h4><div id="suList"></div>
+    <h4>Banned networks</h4><div id="ipList"></div>
+  </section>
+
+  <section id="tab-mods" hidden>
+    <p class="dim small" style="margin-bottom:12px">Mods can delete any post or comment, see reports and suspend regular users. Only you can add or remove mods.</p>
     <div class="row">
       <input class="glossy-input" id="modName" maxlength="20" placeholder="Username to promote" autocomplete="off" autocapitalize="none" spellcheck="false" style="flex:1;min-width:0">
       <button type="button" class="liquid-btn sm green" id="modAdd">Promote</button>
     </div>
-    <div id="modList" style="margin-top:14px"></div>
-    <div class="row" style="margin-top:14px;justify-content:flex-end"><button type="button" class="liquid-btn sm" id="modClose">Close</button></div>
-  </dialog>
-  <div id="toast"></div>
+    <div id="modList" style="margin-top:12px"></div>
+  </section>
 
-<script src="/static/liquid.js"></script>
+  <div class="row" style="margin-top:16px;justify-content:flex-end"><button type="button" class="liquid-btn sm" id="modClose">Close</button></div>
+</dialog>
+
 <script>
   const $ = (s, r = document) => r.querySelector(s);
-  const MAX_IMG = 20 * 1024 * 1024;
+  const MAX_FILE = 20 * 1024 * 1024, COOL = 30;
+  const PAGE = (matchMedia('(pointer:coarse)').matches || innerWidth < 700) ? 5 : 10;   // 5 posts on phones, 10 on PC
   let me = null;
+  const cool = { post: 0, comment: 0 };
 
-  // ---- helpers (all user text goes through textContent, never innerHTML) ----
+  // ---------- helpers (all user text goes through textContent, never innerHTML) ----------
   function el(tag, props, ...kids) {
     const e = document.createElement(tag);
     for (const [k, v] of Object.entries(props || {})) {
@@ -124,15 +193,10 @@
   async function api(path, opts) {
     const r = await fetch(path, Object.assign({ credentials: 'same-origin' }, opts));
     const d = await r.json().catch(() => ({}));
-    if (!r.ok) throw new Error(d.error || 'Request failed (' + r.status + ')');
+    if (!r.ok) { const err = new Error(d.error || 'Request failed (' + r.status + ')'); err.retry = d.retry_after; throw err; }
     return d;
   }
   const jsonOpts = (method, body) => ({ method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-  let toastT;
-  function toast(msg) {
-    const t = $('#toast'); t.textContent = msg; t.classList.add('show');
-    clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), 3200);
-  }
   function ago(ts) {
     const s = Math.max(1, Math.floor(Date.now() / 1000 - ts));
     if (s < 60) return s + 's ago';
@@ -147,79 +211,111 @@
     role === 'admin' ? el('span', { class: 'badge', text: 'ADMIN' }) : (role === 'mod' ? el('span', { class: 'badge mod', text: 'MOD' }) : null));
   const chip = () => el('button', { class: 'chip', type: 'button' });
   const goLogin = () => { location.href = '/login?next=/forum'; };
+  const fmtDate = ts => new Date(ts * 1000).toLocaleString();
 
-  // ---- header / account ----
+  // #tags become blue, clickable search links
+  const TAG_RE = /(^|[^\p{L}\p{N}_#])(#[\p{L}\p{N}_]{1,30})/gu;
+  function rich(text) {
+    const out = []; let last = 0, m; TAG_RE.lastIndex = 0;
+    while ((m = TAG_RE.exec(text))) {
+      const start = m.index + m[1].length, tag = m[2];
+      if (start > last) out.push(text.slice(last, start));
+      out.push(el('a', { class: 'tag', href: '#', text: tag, onclick: e => { e.preventDefault(); searchFor(tag); } }));
+      last = start + tag.length;
+    }
+    if (last < text.length) out.push(text.slice(last));
+    return out;
+  }
+  function ytId(u) {
+    try {
+      const x = new URL(u), h = x.hostname.replace(/^www\.|^m\./, ''); let id = null;
+      if (h === 'youtu.be') id = x.pathname.slice(1).split('/')[0];
+      else if (h === 'youtube.com' || h === 'music.youtube.com') {
+        if (x.pathname === '/watch') id = x.searchParams.get('v');
+        else { const m = x.pathname.match(/^\/(?:shorts|embed|live)\/([^/?]+)/); if (m) id = m[1]; }
+      }
+      return id && /^[A-Za-z0-9_-]{11}$/.test(id) ? id : null;
+    } catch (e) { return null; }
+  }
+  const hostOf = u => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch (e) { return u; } };
+
+  // cooldown (the server enforces it; this just shows it nicely)
+  const wait = k => Math.max(0, Math.ceil((cool[k] - Date.now()) / 1000));
+  const startCool = k => { if (!isStaff()) cool[k] = Date.now() + COOL * 1000; };
+  function runCooldown(btn, kind, label) {
+    clearInterval(btn._t);
+    const tick = () => {
+      const w = wait(kind);
+      if (w <= 0) { btn.disabled = false; btn.textContent = label; clearInterval(btn._t); return; }
+      btn.disabled = true; btn.textContent = label + ' (' + w + 's)';
+    };
+    tick(); btn._t = setInterval(tick, 1000);
+  }
+
+  // ---------- header / banners ----------
   function renderAcct() {
     const a = $('#acct'); a.replaceChildren();
     if (me) {
-      if (me.is_admin) a.append(el('button', { class: 'liquid-btn sm', type: 'button', text: '🛡 Mods', onclick: openMods }));
+      if (isStaff()) a.append(el('button', { class: 'liquid-btn sm', type: 'button', title: 'Moderation', onclick: () => openMod() }, '🛡', el('span', { class: 't', text: ' Mod' })));
       a.append(nameTag(me.username, roleOf(me)),
+        el('a', { class: 'liquid-btn sm', href: '/settings', title: 'Account settings' }, '⚙', el('span', { class: 't', text: ' Settings' })),
         el('button', { class: 'liquid-btn sm', type: 'button', text: 'Logout', onclick: async () => {
-          await api('/api/logout', { method: 'POST' }).catch(() => {});
-          location.reload();
+          await api('/api/logout', { method: 'POST' }).catch(() => {}); location.reload();
         } }));
     } else {
       a.append(el('a', { class: 'liquid-btn sm', href: '/login?next=/forum', text: 'Sign In' }),
                el('a', { class: 'liquid-btn sm', href: '/register?next=/forum', text: 'Register' }));
     }
-    $('#newBtn').textContent = me ? '➕ New Post' : '🔑 Sign in to post';
+    $('#newBtn').textContent = !me ? '🔑 Sign in to post' : (me.suspension ? '🚫 Account suspended' : '➕ New Post');
+    const b = $('#banner'); b.replaceChildren();
+    if (me && me.suspension) {
+      const s = me.suspension;
+      b.append(el('div', { class: 'banner', text: '🚫 Your account is ' + (s.permanent ? 'permanently suspended.' : 'suspended until ' + fmtDate(s.until) + '.') +
+        (s.reason ? ' Reason: ' + s.reason : '') + " You can read the forum but can't post, comment, vote or report." }));
+    }
+    if (me && me.delete_at) {
+      b.append(el('div', { class: 'banner warn' }, 'Your account is scheduled for deletion on ' + fmtDate(me.delete_at + me.grace_days * 86400) + '. ',
+        el('a', { class: 'inline', href: '/settings', text: 'Cancel it in Settings.' })));
+    }
   }
 
-  // ---- report dialog ----
-  const dlg = $('#repDlg');
-  $('#repCancel').onclick = () => dlg.close();
-  function openReport(post, done) {
+  // ---------- report dialog (posts and comments) ----------
+  const repDlg = $('#repDlg');
+  $('#repCancel').onclick = () => repDlg.close();
+  function openReport(kind, id, done) {
+    $('#repTitle').textContent = kind === 'post' ? '🚩 Report this post' : '🚩 Report this comment';
     $('#repReason').value = '';
     $('#repGo').onclick = async () => {
       try {
-        await api('/api/posts/' + post.id + '/report', jsonOpts('POST', { reason: $('#repReason').value }));
-        dlg.close(); toast('Report sent. Thank you.'); done();
+        await api('/api/' + (kind === 'post' ? 'posts' : 'comments') + '/' + id + '/report', jsonOpts('POST', { reason: $('#repReason').value }));
+        repDlg.close(); toast('Report sent. Thank you.'); done();
       } catch (e) { toast(e.message); }
     };
-    dlg.showModal();
+    repDlg.showModal();
   }
 
-  // ---- moderator management (admin only) ----
-  const modDlg = $('#modDlg');
-  $('#modClose').onclick = () => modDlg.close();
-  async function loadMods() {
-    const list = $('#modList'); list.replaceChildren();
-    try {
-      const d = await api('/api/mods');
-      if (!d.mods.length) list.append(el('p', { class: 'dim', text: 'No moderators yet.' }));
-      d.mods.forEach(n => list.append(el('div', { class: 'row mod-row' },
-        nameTag(n, 'mod'),
-        el('button', { class: 'liquid-btn sm', type: 'button', text: 'Demote', onclick: () => setRole(n, 'user') }))));
-    } catch (e) { toast(e.message); }
-  }
-  async function setRole(username, role) {
-    try {
-      const d = await api('/api/users/role', jsonOpts('POST', { username, role }));
-      toast(d.username + (role === 'mod' ? ' is now a moderator.' : ' is no longer a moderator.'));
-      $('#modName').value = ''; loadMods();
-    } catch (e) { toast(e.message); }
-  }
-  $('#modAdd').onclick = () => { const n = $('#modName').value.trim(); if (n) setRole(n, 'mod'); };
-  $('#modName').onkeydown = e => { if (e.key === 'Enter') $('#modAdd').click(); };
-  function openMods() { loadMods(); modDlg.showModal(); }
-
-  // ---- comments ----
+  // ---------- comments ----------
   function commentNode(c, onDelete) {
-    const row = el('div', { class: 'c-item' },
-      el('div', { class: 'c-meta' }, nameTag(c.author, c.author_role), el('span', { class: 'dim', text: ago(c.created_at) })),
-      el('div', { class: 'c-text', text: c.body }));
-    if (c.can_delete) {
-      row.firstChild.append(el('button', { class: 'c-del', type: 'button', text: 'Delete', onclick: async () => {
-        if (!confirm('Delete this comment?')) return;
-        try { await api('/api/comments/' + c.id, { method: 'DELETE' }); row.remove(); onDelete(); }
-        catch (e) { toast(e.message); }
-      } }));
+    const meta = el('div', { class: 'c-meta' }, nameTag(c.author, c.author_role), el('span', { class: 'dim', text: ago(c.created_at) }));
+    const row = el('div', { class: 'c-item', 'data-comment': c.id }, meta, el('div', { class: 'c-text' }, rich(c.body)));
+    let first = true;
+    const add = b => { if (first) { b.classList.add('first'); first = false; } meta.append(b); };
+    if (me && !c.mine) {
+      const rb = el('button', { class: 'c-btn', type: 'button', text: 'Report' });
+      rb.onclick = () => openReport('comment', c.id, () => { rb.textContent = 'Reported'; rb.disabled = true; });
+      add(rb);
     }
+    if (c.can_delete) add(el('button', { class: 'c-btn', type: 'button', text: 'Delete', onclick: async () => {
+      if (!confirm('Delete this comment?')) return;
+      try { await api('/api/comments/' + c.id, { method: 'DELETE' }); row.remove(); onDelete(); }
+      catch (e) { toast(e.message); }
+    } }));
     return row;
   }
 
-  // ---- post card ----
+  // ---------- post card ----------
   function postCard(p) {
+    const card = el('article', { class: 'card post', 'data-post': p.id });
     const likeB = chip(), disB = chip(), cBtn = chip(), rBtn = chip();
     const paintVotes = () => {
       likeB.textContent = '👍 ' + p.likes; disB.textContent = '👎 ' + p.dislikes;
@@ -238,26 +334,30 @@
       catch (e) { toast(e.message); }
     };
     likeB.onclick = () => vote(1); disB.onclick = () => vote(-1);
-    rBtn.onclick = () => { if (!me) return goLogin(); openReport(p, () => { p.my_report = true; paintR(); }); };
+    rBtn.onclick = () => { if (!me) return goLogin(); openReport('post', p.id, () => { p.my_report = true; paintR(); }); };
 
-    // comments panel (loaded when opened)
+    // comments (loaded when opened)
     const cList = el('div');
     const cInput = el('input', { class: 'glossy-input', maxlength: '1000', placeholder: 'Write a comment...', autocomplete: 'off' });
     const cSend = el('button', { class: 'liquid-btn sm', type: 'button', text: 'Send' });
     const onDel = () => { p.comments--; paintC(); };
     const send = async () => {
       const body = cInput.value.trim(); if (!body) return;
+      const w = wait('comment'); if (w) return toast('Please wait ' + w + 's before commenting again.');
       cSend.disabled = true;
       try {
         const c = await api('/api/posts/' + p.id + '/comments', jsonOpts('POST', { body }));
         cList.append(commentNode(c, onDel)); cInput.value = ''; p.comments++; paintC();
-      } catch (e) { toast(e.message); }
-      cSend.disabled = false;
+        startCool('comment'); runCooldown(cSend, 'comment', 'Send');
+      } catch (e) {
+        if (e.retry) cool.comment = Date.now() + e.retry * 1000;
+        toast(e.message); runCooldown(cSend, 'comment', 'Send');
+      }
     };
     cSend.onclick = send;
     cInput.onkeydown = e => { if (e.key === 'Enter') send(); };
     const cForm = me ? el('div', { class: 'c-form' }, cInput, cSend)
-                     : el('p', { class: 'dim', style: 'margin-top:8px;font-size:.85rem' }, el('a', { href: '/login?next=/forum', style: 'color:#7dd3fc', text: 'Sign in' }), ' to comment.');
+                     : el('p', { class: 'dim', style: 'margin-top:8px;font-size:.85rem' }, el('a', { class: 'inline', href: '/login?next=/forum', text: 'Sign in' }), ' to comment.');
     const cBox = el('div', { class: 'comments', hidden: '' }, cList, cForm);
     let loaded = false;
     cBtn.onclick = async () => {
@@ -269,86 +369,247 @@
       }
     };
 
-    const card = el('article', { class: 'card' },
-      el('div', { class: 'p-head' }, nameTag(p.author, p.author_role), el('span', { class: 'dim', text: ago(p.created_at) })),
-      el('h3', { class: 'p-title', text: p.title }),
-      p.body ? el('p', { class: 'p-body', text: p.body }) : null,
-      p.image ? el('a', { href: p.image, target: '_blank', rel: 'noopener' }, el('img', { class: 'p-img', src: p.image, loading: 'lazy', alt: p.title })) : null,
+    // edit mode (author only)
+    function startEdit() {
+      const t = el('input', { class: 'glossy-input', maxlength: '120', value: p.title });
+      const b = el('textarea', { class: 'glossy-input', maxlength: '5000' }); b.value = p.body;
+      const l = el('input', { class: 'glossy-input', type: 'url', maxlength: '300', placeholder: 'Link (optional)', value: p.link || '' });
+      const save = el('button', { class: 'liquid-btn sm green', type: 'button', text: 'Save' });
+      save.onclick = async () => {
+        save.disabled = true;
+        try { card.replaceWith(postCard(await api('/api/posts/' + p.id, jsonOpts('PUT', { title: t.value, body: b.value, link: l.value })))); toast('Post updated.'); }
+        catch (e) { toast(e.message); save.disabled = false; }
+      };
+      card.replaceChildren(
+        el('div', { class: 'field' }, el('label', { class: 'lbl', text: 'Title' }), t),
+        el('div', { class: 'field' }, el('label', { class: 'lbl', text: 'Description' }), b),
+        el('div', { class: 'field' }, el('label', { class: 'lbl', text: 'Link' }), l),
+        el('div', { class: 'row' }, save, el('button', { class: 'liquid-btn sm', type: 'button', text: 'Cancel', onclick: () => card.replaceWith(postCard(p)) })));
+    }
+
+    // media + links
+    const media = [];
+    if (p.image && p.kind === 'video') media.push(el('video', { class: 'p-media', controls: '', preload: 'metadata', playsinline: '', src: p.image + '#t=0.1' }));
+    else if (p.image) media.push(el('a', { href: p.image, target: '_blank', rel: 'noopener' }, el('img', { class: 'p-media', src: p.image, loading: 'lazy', decoding: 'async', alt: p.title })));
+    if (p.link) {
+      const id = ytId(p.link);
+      if (id) media.push(el('div', { class: 'yt' }, el('iframe', { src: 'https://www.youtube-nocookie.com/embed/' + id, loading: 'lazy', title: p.title,
+        allow: 'fullscreen; picture-in-picture', allowfullscreen: '', referrerpolicy: 'strict-origin-when-cross-origin',
+        sandbox: 'allow-scripts allow-same-origin allow-presentation allow-popups' })));
+      media.push(el('a', { class: 'link-chip', href: p.link, target: '_blank', rel: 'noopener noreferrer nofollow ugc', text: '🔗 ' + hostOf(p.link) }));
+    }
+
+    const canSuspend = isStaff() && p.author_role !== 'admin' && p.author !== me.username && (me.is_admin || p.author_role === 'user');
+    card.append(...[
+      el('div', { class: 'p-head' }, nameTag(p.author, p.author_role), el('span', { class: 'dim', text: ago(p.created_at) + (p.edited_at ? ' · edited' : '') })),
+      el('h3', { class: 'p-title' }, rich(p.title)),
+      p.body ? el('p', { class: 'p-body' }, rich(p.body)) : null,
+      media,
       (isStaff() && p.report_notes) ? el('details', { class: 'rep' }, el('summary', { text: 'Reports (' + p.reports + ')' }), el('pre', { text: p.report_notes })) : null,
       el('div', { class: 'actions' }, likeB, disB, cBtn, rBtn,
-        p.can_delete ? el('button', { class: 'chip danger', type: 'button', text: '🗑 Delete', onclick: async () => {
+        p.can_edit ? el('button', { class: 'chip push', type: 'button', text: '✏ Edit', onclick: startEdit }) : null,
+        canSuspend ? el('button', { class: 'chip danger' + (p.can_edit ? '' : ' push'), type: 'button', text: '🔨', title: 'Suspend author', onclick: () => openMod('users', p.author) }) : null,
+        p.can_delete ? el('button', { class: 'chip danger' + (p.can_edit || canSuspend ? '' : ' push'), type: 'button', text: '🗑 Delete', onclick: async () => {
           if (!confirm('Delete this post permanently?')) return;
           try { await api('/api/posts/' + p.id, { method: 'DELETE' }); card.remove(); toast('Post deleted.'); }
           catch (e) { toast(e.message); }
         } }) : null),
-      cBox);
+      cBox].flat().filter(Boolean));   // flatten the media list, drop empty slots
     return card;
   }
 
-  // ---- infinite scroll feed ----
-  const feed = $('#feed'), sentinel = $('#sentinel');
-  let oldest = null, busy = false, done = false;
+  // ---------- feed: infinite scroll, search, loading bar ----------
+  const feed = $('#feed'), sentinel = $('#sentinel'), skels = $('#skels'), loadbar = $('#loadbar');
+  let q = '', gen = 0, oldest = null, busy = false, done = false;
+  function setBusy(on) {
+    loadbar.classList.toggle('on', on);
+    skels.replaceChildren(...(on ? [el('div', { class: 'skel' }), el('div', { class: 'skel' })] : []));
+  }
   async function more() {
     if (busy || done) return;
-    busy = true; sentinel.textContent = 'Loading...';
+    busy = true; const my = gen; setBusy(true); sentinel.textContent = '';
     try {
-      const d = await api('/api/posts?limit=10' + (oldest ? '&before=' + oldest : ''));
+      const d = await api('/api/posts?limit=' + PAGE + (oldest ? '&before=' + oldest : '') + (q ? '&q=' + encodeURIComponent(q) : ''));
+      if (my !== gen) return;
       d.posts.forEach(p => { feed.append(postCard(p)); oldest = p.id; });
-      if (d.posts.length < 10) {
+      if (d.posts.length < PAGE) {
         done = true;
-        sentinel.textContent = feed.children.length ? "You're all caught up." : 'No posts yet. Be the first to post!';
-      } else {
-        sentinel.textContent = '';
+        sentinel.textContent = feed.children.length ? "You're all caught up." : (q ? 'No posts match "' + q + '".' : 'No posts yet. Be the first to post!');
       }
     } catch (e) {
+      if (my !== gen) return;
       sentinel.textContent = 'Could not load posts. Tap here to retry.';
       sentinel.onclick = () => { sentinel.onclick = null; more(); };
+    } finally {
+      if (my === gen) { busy = false; setBusy(false); }
     }
-    busy = false;
-    if (!done && sentinel.getBoundingClientRect().top < innerHeight + 400) setTimeout(more, 50);
+    if (my === gen && !done && sentinel.getBoundingClientRect().top < innerHeight + 600) setTimeout(more, 60);
   }
-  new IntersectionObserver(es => { if (es[0].isIntersecting) more(); }, { rootMargin: '500px' }).observe(sentinel);
+  new IntersectionObserver(es => { if (es[0].isIntersecting) more(); }, { rootMargin: '600px' }).observe(sentinel);
 
-  // ---- composer ----
-  const composer = $('#composer'), fileIn = $('#pImg'), preview = $('#preview');
+  function resetFeed() {
+    gen++; feed.replaceChildren(); oldest = null; done = false; busy = false; sentinel.textContent = '';
+    const qi = $('#qinfo');
+    if (q) {
+      qi.replaceChildren('Results for "' + q + '"', el('button', { type: 'button', text: '✕ Clear', onclick: () => searchFor('') }));
+      qi.style.display = 'block';
+    } else qi.style.display = 'none';
+    more();
+  }
+  function searchFor(text) {
+    $('#q').value = text; q = text.trim(); resetFeed();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+  let qTimer;
+  $('#q').addEventListener('input', e => {
+    clearTimeout(qTimer);
+    qTimer = setTimeout(() => { const v = e.target.value.trim(); if (v !== q) { q = v; resetFeed(); } }, 350);
+  });
+
+  // ---------- composer ----------
+  const composer = $('#composer'), fileIn = $('#pFile'), preview = $('#preview');
+  let previewEl = null;
+  function clearPreview() { if (previewEl) { previewEl.remove(); previewEl = null; } preview.style.display = 'none'; }
   function resetForm() {
-    $('#pTitle').value = ''; $('#pBody').value = ''; fileIn.value = '';
-    preview.style.display = 'none'; composer.classList.remove('open');
+    ['#pTitle', '#pBody', '#pLink'].forEach(s => $(s).value = ''); fileIn.value = '';
+    clearPreview(); $('#prog').style.display = 'none'; composer.classList.remove('open');
   }
   $('#newBtn').onclick = () => {
     if (!me) return goLogin();
+    if (me.suspension) return toast('Your account is suspended.');
     composer.classList.toggle('open');
     if (composer.classList.contains('open')) $('#pTitle').focus();
   };
   $('#cancelBtn').onclick = resetForm;
   fileIn.onchange = () => {
-    const f = fileIn.files[0];
-    if (!f) { preview.style.display = 'none'; return; }
-    if (f.size > MAX_IMG) { toast('That image is over 20MB.'); fileIn.value = ''; return; }
-    if (!/^image\/(png|jpeg|gif|webp)$/.test(f.type)) { toast('Only PNG, JPG, GIF or WEBP images.'); fileIn.value = ''; return; }
-    preview.src = URL.createObjectURL(f); preview.style.display = 'block';
+    clearPreview();
+    const f = fileIn.files[0]; if (!f) return;
+    if (f.size > MAX_FILE) { toast('That file is over 20MB. Use a smaller one, or post a link.'); fileIn.value = ''; return; }
+    if (!/^(image\/(png|jpeg|gif|webp)|video\/(mp4|quicktime|webm))$/.test(f.type)) { toast('Allowed: PNG, JPG, GIF, WEBP, MP4, MOV, WEBM.'); fileIn.value = ''; return; }
+    const url = URL.createObjectURL(f);
+    if (f.type.startsWith('video/')) {
+      previewEl = el('video', { src: url, controls: '', muted: '', playsinline: '', style: 'max-width:100%;max-height:200px;border-radius:12px;margin-top:10px;display:block' });
+      preview.after(previewEl);
+    } else { preview.src = url; preview.style.display = 'block'; }
   };
+  function uploadPost(fd, onProg) {
+    return new Promise((resolve, reject) => {
+      const x = new XMLHttpRequest();
+      x.open('POST', '/api/posts'); x.responseType = 'json';
+      x.upload.onprogress = e => { if (e.lengthComputable) onProg(e.loaded / e.total); };
+      x.onload = () => {
+        const d = x.response || {};
+        if (x.status >= 200 && x.status < 300) resolve(d);
+        else { const er = new Error(d.error || 'Upload failed (' + x.status + ')'); er.retry = d.retry_after; reject(er); }
+      };
+      x.onerror = () => reject(new Error('Network error while uploading.'));
+      x.send(fd);
+    });
+  }
   $('#postForm').addEventListener('submit', async e => {
     e.preventDefault();
     const title = $('#pTitle').value.trim();
-    if (!title) { toast('Please add a title.'); return; }
+    if (!title) return toast('Please add a title.');
+    const w = wait('post'); if (w) return toast('Please wait ' + w + 's before posting again.');
     const fd = new FormData();
-    fd.append('title', title); fd.append('body', $('#pBody').value);
-    if (fileIn.files[0]) fd.append('image', fileIn.files[0]);
-    const btn = $('#postBtn'); btn.disabled = true; btn.textContent = '⏳ Publishing...';
+    fd.append('title', title); fd.append('body', $('#pBody').value); fd.append('link', $('#pLink').value);
+    if (fileIn.files[0]) fd.append('media', fileIn.files[0]);
+    const btn = $('#postBtn'), prog = $('#prog'), bar = prog.firstElementChild;
+    btn.disabled = true; btn.textContent = '⏳ Publishing...';
+    if (fileIn.files[0]) { prog.style.display = 'block'; bar.style.width = '0'; }
     try {
-      const p = await api('/api/posts', { method: 'POST', body: fd });
-      feed.prepend(postCard(p));
-      if (!oldest) oldest = p.id;
-      sentinel.textContent = done ? "You're all caught up." : sentinel.textContent;
-      resetForm(); window.scrollTo({ top: 0, behavior: 'smooth' });
-    } catch (err) { toast(err.message); }
-    btn.disabled = false; btn.textContent = 'Publish';
+      const p = await uploadPost(fd, f => { bar.style.width = Math.round(f * 100) + '%'; });
+      if (!q) { feed.prepend(postCard(p)); if (!oldest) oldest = p.id; }
+      else toast('Posted! Clear your search to see it.');
+      resetForm(); startCool('post'); window.scrollTo({ top: 0, behavior: 'smooth' });
+    } catch (err) {
+      if (err.retry) cool.post = Date.now() + err.retry * 1000;
+      toast(err.message);
+    }
+    prog.style.display = 'none'; runCooldown(btn, 'post', 'Publish');
   });
 
-  // ---- boot ----
+  // ---------- moderation panel (mods + admin) ----------
+  const modDlg = $('#modDlg'); let modInit = false;
+  $('#modClose').onclick = () => modDlg.close();
+  function showTab(v) {
+    ['reports', 'users', 'mods'].forEach(t => { const s = $('#tab-' + t); if (s) s.hidden = t !== v; });
+    if (v === 'mods') loadMods(); else loadOverview();
+  }
+  function openMod(tab, username) {
+    if (!isStaff()) return;
+    if (!modInit) {
+      modInit = true;
+      if (!me.is_admin) $('#modTabs [data-val="mods"]').remove();
+      Switch.init($('#modTabs'), showTab);
+    }
+    modDlg.showModal();
+    if (tab === 'users') $('#modTabs [data-val="users"]').click(); else showTab($('#modTabs .active').dataset.val);
+    if (username) $('#suName').value = username;
+  }
+  const empty = t => el('p', { class: 'dim small', text: t });
+  function repItem(kind, r) {
+    const path = kind === 'post' ? 'posts' : 'comments';
+    return el('div', { class: 'rep-item' },
+      el('div', { class: 'rep-head', text: (kind === 'post' ? '📝 ' : '💬 ') + (kind === 'post' ? r.title : r.body).slice(0, 140) }),
+      el('div', { class: 'dim small', text: 'by ' + r.author + ' · ' + r.count + ' report' + (r.count > 1 ? 's' : '') }),
+      el('pre', { class: 'notes', text: r.notes || '' }),
+      el('div', { class: 'row' },
+        el('button', { class: 'liquid-btn sm danger', type: 'button', text: 'Delete', onclick: async () => {
+          if (!confirm('Delete this ' + kind + '?')) return;
+          try { await api('/api/' + path + '/' + r.id, { method: 'DELETE' }); const n = document.querySelector('[data-' + kind + '="' + r.id + '"]'); if (n) n.remove(); toast('Deleted.'); loadOverview(); }
+          catch (e) { toast(e.message); }
+        } }),
+        el('button', { class: 'liquid-btn sm', type: 'button', text: 'Dismiss', onclick: () => modAct('/api/mod/dismiss', { kind, id: r.id }, () => 'Reports dismissed.') }),
+        el('button', { class: 'liquid-btn sm', type: 'button', text: 'Suspend author', onclick: () => { $('#suName').value = r.author; $('#modTabs [data-val="users"]').click(); } })));
+  }
+  async function loadOverview() {
+    try {
+      const d = await api('/api/mod/overview'), rl = $('#repList'); rl.replaceChildren();
+      const items = [...d.reports.posts.map(r => repItem('post', r)), ...d.reports.comments.map(r => repItem('comment', r))];
+      rl.append(...(items.length ? items : [empty('No open reports. 🎉')]));
+      $('#suList').replaceChildren(...(d.suspended.length ? d.suspended.map(s => el('div', { class: 'mrow' },
+        el('div', {}, el('b', { text: s.username }), el('div', { class: 'dim small', text: (s.until === -1 ? 'Permanent' : 'Until ' + fmtDate(s.until)) + (s.reason ? ' · ' + s.reason : '') + (s.by ? ' · by ' + s.by : '') })),
+        el('button', { class: 'liquid-btn sm green', type: 'button', text: 'Lift', onclick: () => modAct('/api/mod/unsuspend', { username: s.username }, x => x.username + ' unsuspended.') }))) : [empty('None.')]));
+      $('#ipList').replaceChildren(...(d.ip_bans.length ? d.ip_bans.map(b => el('div', { class: 'mrow' },
+        el('div', {}, el('b', { text: '🌐 ' + (b.username || 'unknown') }), el('div', { class: 'dim small', text: fmtDate(b.created_at) + (b.reason ? ' · ' + b.reason : '') + ' · by ' + b.by_user })),
+        el('button', { class: 'liquid-btn sm green', type: 'button', text: 'Lift', onclick: () => modAct('/api/mod/ipunban', { id: b.id }, () => 'Network unbanned.') }))) : [empty('None.')]));
+    } catch (e) { toast(e.message); }
+  }
+  async function modAct(path, body, msg) {
+    try { const d = await api(path, jsonOpts('POST', body)); toast(msg(d)); loadOverview(); }
+    catch (e) { toast(e.message); }
+  }
+  const suName = () => { const n = $('#suName').value.trim(); if (!n) toast('Enter a username.'); return n; };
+  $('#suGo').onclick = () => { const n = suName(); if (n) modAct('/api/mod/suspend', { username: n, hours: Number($('#suDur').value), reason: $('#suReason').value }, d => d.username + ' suspended.'); };
+  $('#suLift').onclick = () => { const n = suName(); if (n) modAct('/api/mod/unsuspend', { username: n }, d => d.username + ' unsuspended.'); };
+  $('#suIp').onclick = () => {
+    const n = suName(); if (!n) return;
+    if (!confirm('PERMANENTLY ban the network of ' + n + '?\nThis blocks everyone on that network from the site and suspends the account forever.')) return;
+    modAct('/api/mod/ipban', { username: n, reason: $('#suReason').value }, d => 'Network of ' + d.username + ' banned.');
+  };
+  async function loadMods() {
+    const list = $('#modList'); list.replaceChildren();
+    try {
+      const d = await api('/api/mods');
+      list.append(...(d.mods.length ? d.mods.map(n => el('div', { class: 'mrow' }, nameTag(n, 'mod'),
+        el('button', { class: 'liquid-btn sm', type: 'button', text: 'Demote', onclick: () => setRole(n, 'user') }))) : [empty('No moderators yet.')]));
+    } catch (e) { toast(e.message); }
+  }
+  async function setRole(username, role) {
+    try {
+      const d = await api('/api/users/role', jsonOpts('POST', { username, role }));
+      toast(d.username + (role === 'mod' ? ' is now a moderator.' : ' is no longer a moderator.'));
+      $('#modName').value = ''; loadMods();
+    } catch (e) { toast(e.message); }
+  }
+  $('#modAdd').onclick = () => { const n = $('#modName').value.trim(); if (n) setRole(n, 'mod'); };
+  $('#modName').onkeydown = e => { if (e.key === 'Enter') $('#modAdd').click(); };
+
+  // ---------- boot ----------
   (async () => {
     try { me = (await api('/api/me')).user; } catch (e) {}
+    if (me) { cool.post = Date.now() + (me.post_wait || 0) * 1000; cool.comment = Date.now() + (me.comment_wait || 0) * 1000; }
     renderAcct();
     more();
   })();

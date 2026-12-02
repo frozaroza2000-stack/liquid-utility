@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#060b14">
+<title>{% block title %}{% endblock %} - Liquid Utility Suite</title>
+<link rel="stylesheet" href="/static/liquid.css">
+<link rel="icon" type="image/png" href="/static/roblo-no-bg.png">
+<script src="/static/liquid.js"></script>
+<script src="/static/splash.js"></script>
+<style>body{align-items:flex-start}html{scroll-behavior:smooth}</style>
+</head>
+<body>
+  <main class="glossy-frame legal">
+    <div class="top-bar">
+      <a href="/" class="liquid-btn sm">← Main Menu</a>
+      <a href="{% block other_href %}{% endblock %}" class="liquid-btn sm">{% block other_label %}{% endblock %}</a>
+    </div>
+    <h1>{% block heading %}{% endblock %}</h1>
+    <p class="meta">Last updated: {{ updated }}</p>
+    {% block body %}{% endblock %}
+    <div class="foot">
+      <a href="/" class="liquid-btn sm">← Main Menu</a>
+      <a href="{{ self.other_href() }}" class="liquid-btn sm">{{ self.other_label() }}</a>
+      <a href="/register" class="liquid-btn sm green">Create account</a>
+    </div>
+  </main>
+</body>
+</html>

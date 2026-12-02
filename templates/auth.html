@@ -6,6 +6,10 @@
 <meta name="theme-color" content="#060b14">
 <title>Sign In - Liquid Utility Suite</title>
 <link rel="stylesheet" href="/static/liquid.css">
+<link rel="icon" type="image/png" href="/static/roblo-no-bg.png">
+<link rel="apple-touch-icon" href="/static/roblo-no-bg.png">
+<script src="/static/liquid.js"></script>
+<script src="/static/splash.js"></script>
 <style>
   .box{max-width:440px}
   .hint{font-size:.78rem;color:var(--dim);margin-top:6px}
@@ -13,6 +17,8 @@
   #confirmWrap{display:none}
   .reg #confirmWrap{display:block}
   .switch-wrap{margin-bottom:22px}
+  .legal-note{display:none;margin-top:16px;text-align:center;font-size:.78rem;line-height:1.5;color:var(--dim)}
+  .reg .legal-note{display:block}
 </style>
 </head>
 <body data-mode="{{ mode }}">
@@ -50,9 +56,9 @@
       <button type="submit" class="liquid-btn submit" id="submitBtn">Sign In</button>
       <div class="status-text" id="status" style="margin-top:14px"></div>
     </form>
+    <p class="legal-note">By creating an account, you agree to our <a class="inline" href="/terms" target="_blank" rel="noopener">Terms of Service</a> and <a class="inline" href="/privacy" target="_blank" rel="noopener">Privacy Policy</a>.</p>
   </main>
 
-<script src="/static/liquid.js"></script>
 <script>
   const $ = id => document.getElementById(id);
   let mode = document.body.dataset.mode === 'register' ? 'register' : 'login';
