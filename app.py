@@ -5,6 +5,7 @@ import json
 import time
 import uuid
 import glob
+import logging
 import hashlib
 import secrets
 import sqlite3
@@ -33,9 +34,16 @@ DOWNLOAD_DIR = os.path.join(BASE_DIR, "temp_downloads")
 # Persistent data (database + uploads + IP salt). Survives restarts. BACK THIS FOLDER UP.
 DATA_DIR = os.environ.get("DATA_DIR", os.path.join(BASE_DIR, "data"))
 UPLOAD_DIR = os.path.join(DATA_DIR, "uploads")
+UPLOAD_TMP = os.path.join(DATA_DIR, "tmp_uploads")      # half-finished chunked uploads
 DB_PATH = os.path.join(DATA_DIR, "forum.db")
-for d in (DOWNLOAD_DIR, UPLOAD_DIR):
+for d in (DOWNLOAD_DIR, UPLOAD_DIR, UPLOAD_TMP):
     os.makedirs(d, exist_ok=True)
+for _f in glob.glob(os.path.join(UPLOAD_TMP, "*")):      # leftovers from a previous run
+    try:
+        os.remove(_f)
+    except OSError:
+        pass
+app.logger.setLevel(logging.INFO)
 
 MAX_UPLOAD = 20 * 1024 * 1024                      # 20MB limit for images, GIFs and videos
 app.config["MAX_CONTENT_LENGTH"] = MAX_UPLOAD + 512 * 1024
@@ -145,6 +153,16 @@ CREATE TABLE IF NOT EXISTS user_actions(
   kind TEXT NOT NULL,
   ts INTEGER NOT NULL,
   PRIMARY KEY(user_id, kind));
+CREATE TABLE IF NOT EXISTS bug_reports(
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
+  title TEXT NOT NULL,
+  body TEXT NOT NULL,
+  area TEXT NOT NULL DEFAULT 'Other',
+  ua TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'open',
+  created_at INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS idx_bugs_status ON bug_reports(status, id);
 CREATE INDEX IF NOT EXISTS idx_comments_post ON comments(post_id, id);
 CREATE INDEX IF NOT EXISTS idx_votes_post ON votes(post_id);
 CREATE INDEX IF NOT EXISTS idx_reports_post ON reports(post_id);
@@ -476,6 +494,16 @@ def settings():
     return render_template("settings.html", **legal_ctx())
 
 
+@app.route("/bugs")
+def bugs_page():
+    u = current_user()
+    if not u:
+        return redirect("/login?next=/bugs")
+    if not u["is_admin"]:
+        abort(403)
+    return render_template("bugs.html")
+
+
 @app.route("/terms")
 def terms():
     return render_template("terms.html", **legal_ctx())
@@ -503,7 +531,10 @@ def public_user(u, db=None):
 @app.get("/api/me")
 def api_me():
     u = current_user()
-    return jsonify({"user": public_user(u, get_db() if u else None)})
+    out = public_user(u, get_db() if u else None)
+    if out and u["is_admin"]:
+        out["open_bugs"] = get_db().execute("SELECT COUNT(*) FROM bug_reports WHERE status='open'").fetchone()[0]
+    return jsonify({"user": out})
 
 
 @app.post("/api/register")
@@ -637,7 +668,7 @@ def purge_deleted_accounts():
         files = [x["image"] for x in con.execute(
             "SELECT image FROM posts WHERE user_id=? AND image IS NOT NULL", (r["id"],))]
         with con:
-            for table in ("comment_reports", "reports", "votes", "comments", "posts", "sessions", "user_actions"):
+            for table in ("comment_reports", "reports", "votes", "comments", "posts", "sessions", "user_actions", "bug_reports"):
                 con.execute(f"DELETE FROM {table} WHERE user_id=?", (r["id"],))   # explicit, in case a cascade is missing
             con.execute("DELETE FROM users WHERE id=?", (r["id"],))
         for f in files:
@@ -757,6 +788,101 @@ def api_posts():
     return jsonify({"posts": query_posts(get_db(), current_user(), before=before, limit=limit, q=q)})
 
 
+# Chunked, resumable uploads: a phone on a weak connection can fail a single 20MB request,
+# so the browser sends small pieces and retries any that drop.
+CHUNK_SIZE = 1024 * 1024
+pending = {}                      # upload_id -> {user_id, size, received, path, ts, lock}
+pending_lock = threading.Lock()
+
+
+def drop_upload(upid):
+    with pending_lock:
+        info = pending.pop(upid, None)
+    if info:
+        try:
+            os.remove(info["path"])
+        except OSError:
+            pass
+
+
+def drop_stale_uploads():
+    cutoff = time.time() - 3600
+    for upid in [k for k, v in list(pending.items()) if v["ts"] < cutoff]:
+        drop_upload(upid)
+
+
+@app.post("/api/upload/init")
+@require("active")
+def api_upload_init():
+    user, db = current_user(), get_db()
+    w = cooldown_wait(db, user, "post")
+    if w:
+        return cooldown_error(w, "posting")
+    size = (request.get_json(silent=True) or {}).get("size")
+    if isinstance(size, bool) or not isinstance(size, int) or size <= 0:
+        return jsonify({"error": "Invalid file size."}), 400
+    if size > MAX_UPLOAD:
+        return jsonify({"error": "File is bigger than 20MB. Use a smaller file or post a link instead."}), 413
+    mine = sorted((k for k, v in list(pending.items()) if v["user_id"] == user["id"]), key=lambda k: pending[k]["ts"])
+    for old in mine[:-2]:             # at most 3 unfinished uploads per user
+        drop_upload(old)
+    upid = secrets.token_hex(16)
+    path = os.path.join(UPLOAD_TMP, upid + ".part")
+    open(path, "wb").close()
+    with pending_lock:
+        pending[upid] = {"user_id": user["id"], "size": size, "received": 0, "path": path,
+                         "ts": time.time(), "lock": threading.Lock()}
+    app.logger.info("upload start: user=%s size=%.1fMB", user["username"], size / 1048576)
+    return jsonify({"upload_id": upid, "chunk": CHUNK_SIZE})
+
+
+@app.put("/api/upload/<upid>")
+@require("active")
+def api_upload_chunk(upid):
+    user = current_user()
+    info = pending.get(upid) if re.fullmatch(r"[a-f0-9]{32}", upid) else None
+    if not info or info["user_id"] != user["id"]:
+        return jsonify({"error": "Upload expired. Please choose the file again."}), 404
+    offset = request.args.get("offset", type=int)
+    data = request.get_data(cache=False)
+    if offset is None or offset < 0 or len(data) > 2 * CHUNK_SIZE:
+        return jsonify({"error": "Bad chunk."}), 400
+    with info["lock"]:
+        got = info["received"]
+        if offset > got:                                   # a piece went missing: tell the client where to resume
+            return jsonify({"error": "Out of order.", "received": got}), 409
+        data = data[got - offset:]                         # skip bytes we already have (a retried piece)
+        if got + len(data) > info["size"]:
+            return jsonify({"error": "Too much data for this upload."}), 400
+        if data:
+            with open(info["path"], "ab") as fh:
+                fh.write(data)
+            info["received"] = got + len(data)
+        info["ts"] = time.time()
+        return jsonify({"received": info["received"]})
+
+
+def finish_upload(upid, user):
+    """Validates a completed chunked upload and moves it into the public uploads folder."""
+    info = pending.get(upid) if re.fullmatch(r"[a-f0-9]{32}", upid) else None
+    if not info or info["user_id"] != user["id"]:
+        return None, None, (jsonify({"error": "Upload expired. Please choose the file again."}), 400)
+    if info["received"] != info["size"]:
+        return None, None, (jsonify({"error": f"Upload incomplete ({info['received']} of {info['size']} bytes). Please try again."}), 400)
+    with open(info["path"], "rb") as fh:
+        sniffed = sniff_media(fh.read(16))
+    if not sniffed:
+        drop_upload(upid)
+        return None, None, (jsonify({"error": "Allowed files: PNG, JPG, GIF, WEBP images or MP4, MOV, WEBM videos."}), 400)
+    ext, kind = sniffed
+    name = f"{uuid.uuid4().hex}.{ext}"
+    os.replace(info["path"], os.path.join(UPLOAD_DIR, name))
+    with pending_lock:
+        pending.pop(upid, None)
+    app.logger.info("upload done: user=%s file=%s", user["username"], name)
+    return name, kind, None
+
+
 @app.post("/api/posts")
 @require("active")
 def api_create_post():
@@ -774,7 +900,12 @@ def api_create_post():
         return jsonify({"error": "That link isn't valid. Use a full http:// or https:// address."}), 400
 
     filename, kind = None, "image"
-    f = request.files.get("media") or request.files.get("image")
+    upload_id = clean(request.form.get("upload_id"))
+    if upload_id:
+        filename, kind, problem = finish_upload(upload_id, user)
+        if problem:
+            return problem
+    f = None if filename else (request.files.get("media") or request.files.get("image"))
     if f and f.filename:
         data = f.read(MAX_UPLOAD + 1)
         if len(data) > MAX_UPLOAD:
@@ -1090,6 +1221,69 @@ def api_dismiss():
 
 
 # ----------------------------------------------------------------------------
+# Bug reports (anyone can send one from the main menu; only the admin can read them)
+# ----------------------------------------------------------------------------
+BUG_AREAS = ("Main menu", "Media downloader", "Tetris", "Forum", "Sign in / account", "Other")
+
+
+@app.post("/api/bugs")
+def api_bug_submit():
+    u, db = current_user(), get_db()
+    data = request.get_json(silent=True) or {}
+    title, body = clean(data.get("title")), clean(data.get("body"))
+    area = clean(data.get("area"))
+    area = area if area in BUG_AREAS else "Other"
+    if not 3 <= len(title) <= 100:
+        return jsonify({"error": "Please give the bug a short title (3-100 characters)."}), 400
+    if not 10 <= len(body) <= 2000:
+        return jsonify({"error": "Please describe what happened (10-2000 characters)."}), 400
+    # only real submissions count toward the limit, so a typo in the form never uses up someone's allowance
+    if rate_limited("bug:" + client_ip(), 3, 600) or (u and rate_limited(f"bugu:{u['id']}", 3, 600)):
+        return jsonify({"error": "You've sent a few reports already. Please try again in a few minutes."}), 429
+    with db:
+        db.execute("INSERT INTO bug_reports(user_id,title,body,area,ua,created_at) VALUES(?,?,?,?,?,?)",
+                   (u["id"] if u else None, title, body, area, request.headers.get("User-Agent", "")[:250], now()))
+    app.logger.info("bug report: %s (%s)", title[:60], u["username"] if u else "guest")
+    return jsonify({"ok": True}), 201
+
+
+@app.get("/api/bugs")
+@require("admin")
+def api_bug_list():
+    db = get_db()
+    status = request.args.get("status", "open")
+    where, args = ("WHERE b.status=?", [status]) if status in ("open", "resolved") else ("", [])
+    rows = db.execute(f"SELECT b.*, u.username FROM bug_reports b LEFT JOIN users u ON u.id=b.user_id "
+                      f"{where} ORDER BY b.id DESC LIMIT 200", args).fetchall()
+    counts = {r["status"]: r["n"] for r in db.execute("SELECT status, COUNT(*) AS n FROM bug_reports GROUP BY status")}
+    return jsonify({"open": counts.get("open", 0), "resolved": counts.get("resolved", 0),
+                    "bugs": [{"id": r["id"], "title": r["title"], "body": r["body"], "area": r["area"],
+                              "username": r["username"], "ua": r["ua"], "status": r["status"],
+                              "created_at": r["created_at"]} for r in rows]})
+
+
+@app.post("/api/bugs/<int:bid>/status")
+@require("admin")
+def api_bug_status(bid):
+    status = (request.get_json(silent=True) or {}).get("status")
+    if status not in ("open", "resolved"):
+        return jsonify({"error": "Invalid status."}), 400
+    db = get_db()
+    with db:
+        cur = db.execute("UPDATE bug_reports SET status=? WHERE id=?", (status, bid))
+    return (jsonify({"ok": True}) if cur.rowcount else (jsonify({"error": "Not found."}), 404))
+
+
+@app.delete("/api/bugs/<int:bid>")
+@require("admin")
+def api_bug_delete(bid):
+    db = get_db()
+    with db:
+        db.execute("DELETE FROM bug_reports WHERE id=?", (bid,))
+    return jsonify({"ok": True})
+
+
+# ----------------------------------------------------------------------------
 # Admin: moderators
 # ----------------------------------------------------------------------------
 @app.get("/api/mods")
@@ -1222,6 +1416,7 @@ def cleanup_worker():
                     del file_registry[fid]
         for fid in expired:
             purge(fid)
+        drop_stale_uploads()
 
 
 threading.Thread(target=cleanup_worker, daemon=True).start()

@@ -19,6 +19,7 @@
 <h2 id="p2">2. Information we collect</h2>
 <p><b>Account information.</b> When you register we collect a username and a password. Your password is never stored in readable form: we store only a salted, slow, one-way hash (PBKDF2-SHA256). We also store the date your account was created, your role (user, moderator or administrator), and a status record if your account is suspended (end date, reason, and the staff member who applied it) or if you request deletion. We do not ask for your real name, email address, phone number or date of birth.</p>
 <p><b>Content you provide.</b> Posts (title, description, tags, optional link, and optional image, GIF or video file), comments, likes and dislikes, and reports you submit, including any reasons you write. Posts, comments, usernames and uploaded files are public to anyone who can reach the forum. Likes and dislikes are linked to your account so each person can vote once; other users see only totals. Reports are visible only to staff.</p>
+<p><b>Bug reports.</b> The main menu has a form for reporting problems; it works with or without an account. A report contains the title and description you write, the area of the site you choose, the time, your browser's user-agent text (browser and device type), and your username if you are signed in. Bug reports are visible only to the Administrator.</p>
 <p><b>Session information.</b> When you sign in we create a random session token. Your browser keeps the token in a cookie, and we store only a hash of it, along with its expiry date, so that you stay signed in for up to 30 days.</p>
 <p><b>Network information.</b> To prevent abuse and to enforce bans, we record a salted one-way hash of the network (IP address) you last used with your account. We do not store your readable IP address in the database. (Details in Section 7.) Like any web service, the server and the services in front of it process IP addresses and request details to deliver pages; see Section 5.</p>
 <p><b>Activity timestamps.</b> To enforce the {{ cooldown }}-second posting and commenting cooldowns, we store the time of your last post and last comment.</p>
@@ -62,6 +63,7 @@
 <h2 id="p8">8. How long we keep information</h2>
 <ul>
 <li><b>Account, posts, comments, votes, reports and uploaded files:</b> until you or staff delete them, or until your account is deleted (Section 10).</li>
+<li><b>Bug reports:</b> until the Administrator marks them resolved and deletes them, or until your account is deleted (for reports sent while signed in).</li>
 <li><b>Sessions:</b> until they expire (30 days) or you sign out; signing out everywhere, or changing your password, ends other sessions.</li>
 <li><b>Suspension records:</b> while the suspension applies, and for as long as the account exists.</li>
 <li><b>Ban-list entries:</b> until staff remove them.</li>

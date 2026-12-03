@@ -23,7 +23,10 @@
   .subtitle{color:var(--dim);font-size:.95rem;margin-bottom:34px}
   .button-grid{display:flex;flex-wrap:wrap;gap:18px;justify-content:center}
   .big{padding:20px 30px;min-width:220px;font-size:1.1rem;border-radius:26px;animation:zoomOut .75s cubic-bezier(.22,1,.36,1) backwards}
-  .big:nth-child(2){animation-delay:.1s}.big:nth-child(3){animation-delay:.2s}
+  .big:nth-child(2){animation-delay:.1s}.big:nth-child(3){animation-delay:.2s}.big:nth-child(4){animation-delay:.3s}
+  .big.alt{padding:14px 26px;font-size:.98rem;min-width:180px}
+  #bugForm select{width:100%}
+  .bugnote{font-size:.8rem;color:var(--dim);margin:2px 0 12px;line-height:1.45}
   @keyframes zoomOut{0%{opacity:0;transform:scale(1.45) translateY(-10px);filter:blur(8px) brightness(1.3)}100%{opacity:1;transform:none;filter:none}}
   .corner{position:absolute;top:16px;display:flex;gap:8px;align-items:center;font-size:.85rem;color:#bae6fd}
   .corner.l{left:18px}.corner.r{right:18px}
@@ -47,8 +50,28 @@
       <a href="/downloader" class="liquid-btn big">💧 Media Downloader</a>
       <a href="/tetris" class="liquid-btn big">🧊 Glossy Tetris</a>
       <a href="/forum" class="liquid-btn big">💬 Forum</a>
+      <button type="button" class="liquid-btn big alt" id="bugBtn">🐞 Report a Bug</button>
     </div>
   </main>
+
+  <dialog id="bugDlg">
+    <h3>🐞 Report a bug</h3>
+    <form id="bugForm" novalidate>
+      <div class="field"><label class="lbl" for="bugArea">Where did it happen?</label>
+        <select class="glossy-input" id="bugArea">
+          <option>Main menu</option><option>Media downloader</option><option>Tetris</option><option>Forum</option>
+          <option>Sign in / account</option><option selected>Other</option></select></div>
+      <div class="field"><label class="lbl" for="bugTitle">Short title</label>
+        <input class="glossy-input" id="bugTitle" maxlength="100" placeholder="e.g. Upload stuck at 50%" autocomplete="off"></div>
+      <div class="field"><label class="lbl" for="bugBody">What happened?</label>
+        <textarea class="glossy-input" id="bugBody" maxlength="2000" placeholder="What did you do, what did you expect, and what happened instead?"></textarea></div>
+      <p class="bugnote">Your browser type is attached automatically to help fix the problem. If you're signed in, your username is included so we can follow up.</p>
+      <div class="row" style="justify-content:flex-end">
+        <button type="button" class="liquid-btn sm" id="bugCancel">Cancel</button>
+        <button type="submit" class="liquid-btn sm green" id="bugSend">Send report</button>
+      </div>
+    </form>
+  </dialog>
 
 <script>
   const sb = document.getElementById('soundBtn');
@@ -63,6 +86,27 @@
     setTimeout(() => { location.href = a.getAttribute('href'); }, 160);
   }));
 
+  // ---- bug report ----
+  const bugDlg = document.getElementById('bugDlg');
+  document.getElementById('bugBtn').addEventListener('click', () => bugDlg.showModal());
+  document.getElementById('bugCancel').addEventListener('click', () => bugDlg.close());
+  document.getElementById('bugForm').addEventListener('submit', async e => {
+    e.preventDefault();
+    const title = document.getElementById('bugTitle').value.trim(), body = document.getElementById('bugBody').value.trim();
+    if (title.length < 3) return toast('Please add a short title.');
+    if (body.length < 10) return toast('Please describe what happened (at least a sentence).');
+    const send = document.getElementById('bugSend'); send.disabled = true;
+    try {
+      const r = await fetch('/api/bugs', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ title, body, area: document.getElementById('bugArea').value }) });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(d.error || 'Could not send the report.');
+      SFX.play('clear'); toast('Thanks! Your report was sent.');
+      e.target.reset(); bugDlg.close();
+    } catch (err) { toast(err.message); }
+    send.disabled = false;
+  });
+
   fetch('/api/me').then(r => r.json()).then(d => {
     const box = document.getElementById('acct');
     if (d.user) {
@@ -70,6 +114,12 @@
       a.href = '/settings'; a.className = 'chip-btn';
       a.textContent = '👤 ' + d.user.username + (d.user.is_admin ? ' ★' : (d.user.is_mod ? ' 🛡' : ''));
       box.append(a);
+      if (d.user.is_admin) {
+        const b = document.createElement('a');
+        b.href = '/bugs'; b.className = 'chip-btn';
+        b.textContent = '🐞 Bugs' + (d.user.open_bugs ? ' (' + d.user.open_bugs + ')' : '');
+        box.append(b);
+      }
     } else {
       const a = document.createElement('a');
       a.href = '/login'; a.className = 'chip-btn'; a.textContent = '🔑 Sign in';
