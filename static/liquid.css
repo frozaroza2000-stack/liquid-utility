@@ -63,10 +63,11 @@ html.splash-on body>*:not(#splash){visibility:hidden;animation:splashSafety 0s 1
 .sp-logo img{display:block;width:100%;height:auto;pointer-events:none;-webkit-user-drag:none}
 .sp-logo .base{filter:brightness(0) invert(.2)}
 .sp-logo .fill{position:absolute;inset:0;clip-path:inset(0 calc(100% - var(--p) * 1%) 0 0);filter:drop-shadow(0 0 14px rgba(56,189,248,.55))}
-.sp-logo .edge{position:absolute;top:4%;bottom:4%;left:calc(var(--p) * 1%);width:3px;margin-left:-1px;border-radius:3px;background:linear-gradient(180deg,transparent,#7dd3fc,transparent);box-shadow:0 0 16px 4px rgba(56,189,248,.7);opacity:0}
-.sp-logo.filling .edge{opacity:1}
 .sp-text{min-height:2.2em;text-align:center;font-size:clamp(1.15rem,4.6vw,1.6rem);font-weight:700;letter-spacing:.4px;color:#e0f2fe;opacity:0;transform:translateY(10px);transition:opacity .6s,transform .6s}
 .sp-text.show{opacity:1;transform:none}
+.sp-text.loading{font-size:clamp(.95rem,3.6vw,1.15rem);font-weight:600;letter-spacing:1.5px;color:var(--sky)}
+.sp-text .dots{display:inline-block;width:1.15em;text-align:left;clip-path:inset(0 100% 0 0);animation:spDots 1.2s steps(4) infinite}   /* fixed width: label never jiggles */
+@keyframes spDots{to{clip-path:inset(0 0 0 0)}}
 .sp-hint{position:absolute;bottom:calc(28px + env(safe-area-inset-bottom));font-size:.8rem;color:var(--dim);opacity:0;transition:opacity .5s}
 .sp-hint.show{opacity:.9}
 #splash canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}

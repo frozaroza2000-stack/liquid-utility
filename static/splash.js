@@ -20,13 +20,15 @@
     var el = document.createElement('div');
     el.id = 'splash';
     el.innerHTML = '<div class="sp-logo" id="spLogo"><img class="base" alt="" src="' + LOGO + '">' +
-      '<img class="fill" alt="Roblo! Studio" src="' + LOGO + '"><i class="edge"></i></div>' +
+      '<img class="fill" alt="Roblo! Studio" src="' + LOGO + '"></div>' +
       '<div class="sp-text" id="spText"></div><div class="sp-hint" id="spHint">🔊 Tap anywhere for sound</div>' +
       '<canvas id="spConfetti"></canvas>';
     document.body.append(el);
     var logo = document.getElementById('spLogo'), text = document.getElementById('spText'),
         hint = document.getElementById('spHint'), cv = document.getElementById('spConfetti');
-    logo.classList.add('filling');
+    // "Loading..." label (animated dots) until the logo is full
+    text.classList.add('loading', 'show'); text.append('Loading');
+    var dots = document.createElement('span'); dots.className = 'dots'; dots.textContent = '...'; text.append(dots);
 
     // ---- sound (browsers only allow audio after a tap, so we try, then ask) ----
     if (window.SFX) SFX.prime();
@@ -65,9 +67,13 @@
     requestAnimationFrame(frame);
 
     function finish() {
-      clearTimeout(hintTimer); logo.classList.remove('filling');
-      text.textContent = username ? 'Welcome back, ' + username + '!' : 'Welcome to Liquid Utility Website';
-      text.classList.add('show');
+      clearTimeout(hintTimer);
+      text.classList.remove('show');            // fade "Loading..." out, then fade the welcome message in
+      setTimeout(function () {
+        text.classList.remove('loading');
+        text.textContent = username ? 'Welcome back, ' + username + '!' : 'Welcome to Liquid Utility Website';
+        text.classList.add('show');
+      }, 260);
       if (window.SFX && SFX.unlocked) SFX.arp([523, 659, 784, 1047, 1319], 0.09, 0.34, 0.5);
       if (!reduce) confetti(cv);
       setTimeout(leave, reduce ? 500 : 2300);
