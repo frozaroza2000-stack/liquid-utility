@@ -6,6 +6,7 @@ import time
 import uuid
 import glob
 import logging
+import math
 import hashlib
 import secrets
 import sqlite3
@@ -255,6 +256,76 @@ def ip_key() -> str:
     return hashlib.sha256((IP_SALT + client_ip()).encode()).hexdigest()
 
 
+# ---------------------------------------------------------------------------
+# Request rate limiting (per visitor IP, token buckets: a burst is fine, a flood is not)
+# Each tuple is (burst size, sustained requests per second). Tune these to taste.
+# Set RATE_LIMIT_OFF=1 in the environment to disable (e.g. for load testing). The admin is never limited.
+# ---------------------------------------------------------------------------
+RATE_LIMIT_ON = os.environ.get("RATE_LIMIT_OFF", "") != "1"
+RATE_ALL = (120, 12)            # every page + API call: normal browsing is 1-3/s, a page load bursts ~20
+RATE_WRITE = (30, 2)            # POST / PUT / DELETE on top of RATE_ALL (posting, voting, commenting, reporting)
+RATE_DOWNLOAD = (5, 1 / 60)     # media downloader: 5 quick ones, then 1 per minute
+RATE_UPLOAD = (150, 25)         # chunked uploads (their own budget so big files aren't starved)
+RATE_STATIC = (300, 60)         # css / js / images / uploaded media
+PENALTY_STRIKES, PENALTY_WINDOW, PENALTY_SECONDS = 60, 30, 120   # 60 refusals in 30s -> blocked for 2 minutes
+
+_buckets = {}          # (ip, bucket name) -> [tokens, last_time]
+_strikes = {}          # ip -> recent refusal timestamps
+_penalty = {}          # ip -> blocked until
+_rl_lock = threading.Lock()
+_rl_calls = 0
+
+
+def rate_plan():
+    p, m = request.path, request.method
+    if p.startswith("/static/") or p.startswith("/uploads/"):
+        return [("static",) + RATE_STATIC]
+    if p.startswith("/api/upload/"):
+        return [("upload",) + RATE_UPLOAD]
+    plan = [("all",) + RATE_ALL]
+    if p == "/api/download":
+        plan.append(("download",) + RATE_DOWNLOAD)
+    elif m in ("POST", "PUT", "PATCH", "DELETE"):
+        plan.append(("write",) + RATE_WRITE)
+    return plan
+
+
+def rate_check(ip):
+    """0 if the request is allowed, otherwise the number of seconds the visitor should wait."""
+    global _rl_calls
+    t = time.time()
+    with _rl_lock:
+        _rl_calls += 1
+        if _rl_calls % 2000 == 0 or len(_buckets) > 20000:           # forget visitors who went quiet
+            for k in [k for k, b in _buckets.items() if t - b[1] > 600]:
+                del _buckets[k]
+            for k in [k for k, v in _penalty.items() if v < t]:
+                del _penalty[k]
+            for k in [k for k, v in _strikes.items() if not v or t - v[-1] > PENALTY_WINDOW]:
+                del _strikes[k]
+        until = _penalty.get(ip, 0)
+        if until > t:
+            return until - t
+        wait = 0.0
+        for name, cap, rate in rate_plan():
+            b = _buckets.setdefault((ip, name), [cap, t])
+            tokens = min(cap, b[0] + (t - b[1]) * rate)
+            b[1] = t
+            if tokens >= 1:
+                b[0] = tokens - 1
+            else:
+                b[0] = tokens
+                wait = max(wait, (1 - tokens) / rate)
+        if wait > 0:
+            q = [x for x in _strikes.get(ip, []) if t - x < PENALTY_WINDOW] + [t]
+            _strikes[ip] = q
+            if len(q) >= PENALTY_STRIKES:
+                _penalty[ip] = t + PENALTY_SECONDS
+                _strikes.pop(ip, None)
+                app.logger.warning("rate limit: temporarily blocked a visitor for %ss (flooding)", PENALTY_SECONDS)
+        return wait
+
+
 _attempts = {}
 _attempts_lock = threading.Lock()
 
@@ -385,6 +456,31 @@ def cooldown_error(w, what):
 # ----------------------------------------------------------------------------
 # Security hooks
 # ----------------------------------------------------------------------------
+def too_many(wait):
+    retry = max(1, math.ceil(wait))
+    msg = f"Too many requests. Please wait {retry}s and try again."
+    if request.path.startswith("/api/"):
+        resp = jsonify({"error": msg, "retry_after": retry})
+        resp.status_code = 429
+    else:
+        resp = app.make_response(render_error(429, "Slow down", msg))
+    resp.headers["Retry-After"] = str(retry)
+    return resp
+
+
+@app.before_request
+def rate_guard():            # runs first, so a flood is refused before it touches the database
+    if not RATE_LIMIT_ON:
+        return
+    wait = rate_check(client_ip())
+    if wait <= 0:
+        return
+    u = current_user()       # only looked up when a request is being refused
+    if u and u["is_admin"]:
+        return
+    return too_many(wait)
+
+
 @app.before_request
 def origin_guard():
     # Blocks cross-site form posts (CSRF) on top of SameSite=Lax cookies
