@@ -62,6 +62,52 @@
     clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), 3200);
   };
 
+  // Chunked, resumable upload shared by the forum and the FFmpeg studio.
+  // Small files are copied into memory first (phone gallery files can vanish mid-upload otherwise);
+  // big files are read piece by piece. Dropped connections and rate limits are retried automatically.
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  async function jfetch(path, opts) {
+    const r = await fetch(path, Object.assign({ credentials: 'same-origin' }, opts));
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) {
+      const e = new Error(d.error || 'Request failed (' + r.status + ')');
+      e.status = r.status; e.retry = d.retry_after; e.received = d.received; throw e;
+    }
+    return d;
+  }
+  window.Uploader = {
+    // ctl: optional {cancelled:false}; set ctl.cancelled = true to abort.  Resolves to the upload id.
+    async upload(file, onProg, purpose, ctl) {
+      ctl = ctl || {};
+      let buf = null;
+      if (file.size <= 25 * 1024 * 1024) {
+        try { buf = await file.arrayBuffer(); }
+        catch (e) { throw new Error("Couldn't read that file. Pick it again, or choose it from the Files app instead of Photos."); }
+      }
+      const size = buf ? buf.byteLength : file.size;
+      const init = await jfetch('/api/upload/init', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ size, name: file.name, purpose: purpose || 'post' }) });
+      let off = 0, fails = 0;
+      while (off < size) {
+        if (ctl.cancelled) throw new Error('Cancelled');
+        const end = Math.min(off + init.chunk, size);
+        try {
+          const part = buf ? buf.slice(off, end) : await file.slice(off, end).arrayBuffer();
+          const d = await jfetch('/api/upload/' + init.upload_id + '?offset=' + off, {
+            method: 'PUT', headers: { 'Content-Type': 'application/octet-stream' }, body: part });
+          off = d.received; fails = 0; if (onProg) onProg(off / size);
+        } catch (e) {
+          if (e.status === 429) { await sleep(Math.max(1, e.retry || 1) * 1000); continue; }   // rate limited: just wait
+          if (e.status && e.status < 500 && e.status !== 409) throw e;                       // a real refusal
+          if (++fails > 8) throw new Error('The connection kept dropping during the upload. Try again, or use a smaller file.');
+          if (e.received != null) off = e.received;                                           // server says where to resume
+          await sleep(600 * fails);
+        }
+      }
+      return init.upload_id;
+    }
+  };
+
   // Sliding pill switch. The pill is positioned purely with CSS variables (--n, --i), no resize logic needed.
   window.Switch = {
     init(box, onChange) {

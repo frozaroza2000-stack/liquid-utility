@@ -23,7 +23,7 @@
   .subtitle{color:var(--dim);font-size:.95rem;margin-bottom:34px}
   .button-grid{display:flex;flex-wrap:wrap;gap:18px;justify-content:center}
   .big{padding:20px 30px;min-width:220px;font-size:1.1rem;border-radius:26px;animation:zoomOut .75s cubic-bezier(.22,1,.36,1) backwards}
-  .big:nth-child(2){animation-delay:.1s}.big:nth-child(3){animation-delay:.2s}.big:nth-child(4){animation-delay:.3s}
+  .big:nth-child(2){animation-delay:.1s}.big:nth-child(3){animation-delay:.2s}.big:nth-child(4){animation-delay:.3s}.big:nth-child(5){animation-delay:.4s}
   .big.alt{padding:14px 26px;font-size:.98rem;min-width:180px}
   #bugForm select{width:100%}
   .bugnote{font-size:.8rem;color:var(--dim);margin:2px 0 12px;line-height:1.45}
@@ -49,6 +49,7 @@
     <div class="button-grid">
       <a href="/downloader" class="liquid-btn big">💧 Media Downloader</a>
       <a href="/tetris" class="liquid-btn big">🧊 Glossy Tetris</a>
+      <a href="/studio" class="liquid-btn big">🎬 FFmpeg Studio</a>
       <a href="/forum" class="liquid-btn big">💬 Forum</a>
       <button type="button" class="liquid-btn big alt" id="bugBtn">🐞 Report a Bug</button>
     </div>
@@ -59,7 +60,7 @@
     <form id="bugForm" novalidate>
       <div class="field"><label class="lbl" for="bugArea">Where did it happen?</label>
         <select class="glossy-input" id="bugArea">
-          <option>Main menu</option><option>Media downloader</option><option>Tetris</option><option>Forum</option>
+          <option>Main menu</option><option>Media downloader</option><option>FFmpeg Studio</option><option>Tetris</option><option>Forum</option>
           <option>Sign in / account</option><option selected>Other</option></select></div>
       <div class="field"><label class="lbl" for="bugTitle">Short title</label>
         <input class="glossy-input" id="bugTitle" maxlength="100" placeholder="e.g. Upload stuck at 50%" autocomplete="off"></div>

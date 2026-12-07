@@ -9,6 +9,7 @@ import logging
 import math
 import hashlib
 import secrets
+import shutil
 import sqlite3
 import ipaddress
 import threading
@@ -22,6 +23,8 @@ from flask import (Flask, render_template, request, jsonify, send_file,
 from werkzeug.middleware.proxy_fix import ProxyFix
 from werkzeug.security import generate_password_hash, check_password_hash
 from werkzeug.exceptions import HTTPException
+
+import studio
 
 # ----------------------------------------------------------------------------
 # Setup
@@ -48,6 +51,14 @@ app.logger.setLevel(logging.INFO)
 
 MAX_UPLOAD = 20 * 1024 * 1024                      # 20MB limit for images, GIFs and videos
 app.config["MAX_CONTENT_LENGTH"] = MAX_UPLOAD + 512 * 1024
+
+# FFmpeg studio limits (override with environment variables)
+STUDIO_MAX_MB = int(os.environ.get("STUDIO_MAX_MB", "200"))          # biggest file a user may upload for conversion
+STUDIO_MAX_UPLOAD = STUDIO_MAX_MB * 1024 * 1024
+STUDIO_MAX_FILES = 5                                                # files per batch / active jobs per user
+STUDIO_MAX_QUEUE = 10                                               # jobs waiting + running, whole server
+STUDIO_CHUNK = 2 * 1024 * 1024
+STUDIO_DIR = os.path.join(BASE_DIR, "temp_studio")
 
 ADMIN_USERNAME = os.environ.get("ADMIN_USERNAME", "Jacky_Pecky")
 ADMIN_LC = ADMIN_USERNAME.lower()
@@ -590,6 +601,11 @@ def settings():
     return render_template("settings.html", **legal_ctx())
 
 
+@app.route("/studio")
+def studio_page():
+    return render_template("studio.html")
+
+
 @app.route("/bugs")
 def bugs_page():
     u = current_user()
@@ -911,13 +927,21 @@ def drop_stale_uploads():
 @require("active")
 def api_upload_init():
     user, db = current_user(), get_db()
-    w = cooldown_wait(db, user, "post")
-    if w:
-        return cooldown_error(w, "posting")
-    size = (request.get_json(silent=True) or {}).get("size")
+    data = request.get_json(silent=True) or {}
+    for_studio = data.get("purpose") == "studio"
+    if not for_studio:
+        w = cooldown_wait(db, user, "post")
+        if w:
+            return cooldown_error(w, "posting")
+    size = data.get("size")
     if isinstance(size, bool) or not isinstance(size, int) or size <= 0:
         return jsonify({"error": "Invalid file size."}), 400
-    if size > MAX_UPLOAD:
+    if for_studio:
+        if size > STUDIO_MAX_UPLOAD:
+            return jsonify({"error": f"File is bigger than {STUDIO_MAX_MB} MB."}), 413
+        if shutil.disk_usage(DATA_DIR).free < size * 3 + 300 * 1024 * 1024:
+            return jsonify({"error": "The server is low on disk space right now. Try a smaller file later."}), 507
+    elif size > MAX_UPLOAD:
         return jsonify({"error": "File is bigger than 20MB. Use a smaller file or post a link instead."}), 413
     mine = sorted((k for k, v in list(pending.items()) if v["user_id"] == user["id"]), key=lambda k: pending[k]["ts"])
     for old in mine[:-2]:             # at most 3 unfinished uploads per user
@@ -927,9 +951,11 @@ def api_upload_init():
     open(path, "wb").close()
     with pending_lock:
         pending[upid] = {"user_id": user["id"], "size": size, "received": 0, "path": path,
-                         "ts": time.time(), "lock": threading.Lock()}
-    app.logger.info("upload start: user=%s size=%.1fMB", user["username"], size / 1048576)
-    return jsonify({"upload_id": upid, "chunk": CHUNK_SIZE})
+                         "ts": time.time(), "lock": threading.Lock(),
+                         "purpose": "studio" if for_studio else "post", "name": clean(data.get("name"))[:120]}
+    app.logger.info("upload start: user=%s size=%.1fMB purpose=%s", user["username"], size / 1048576,
+                    "studio" if for_studio else "post")
+    return jsonify({"upload_id": upid, "chunk": STUDIO_CHUNK if for_studio else CHUNK_SIZE})
 
 
 @app.put("/api/upload/<upid>")
@@ -941,7 +967,7 @@ def api_upload_chunk(upid):
         return jsonify({"error": "Upload expired. Please choose the file again."}), 404
     offset = request.args.get("offset", type=int)
     data = request.get_data(cache=False)
-    if offset is None or offset < 0 or len(data) > 2 * CHUNK_SIZE:
+    if offset is None or offset < 0 or len(data) > 4 * 1024 * 1024:
         return jsonify({"error": "Bad chunk."}), 400
     with info["lock"]:
         got = info["received"]
@@ -961,7 +987,7 @@ def api_upload_chunk(upid):
 def finish_upload(upid, user):
     """Validates a completed chunked upload and moves it into the public uploads folder."""
     info = pending.get(upid) if re.fullmatch(r"[a-f0-9]{32}", upid) else None
-    if not info or info["user_id"] != user["id"]:
+    if not info or info["user_id"] != user["id"] or info.get("purpose", "post") != "post":
         return None, None, (jsonify({"error": "Upload expired. Please choose the file again."}), 400)
     if info["received"] != info["size"]:
         return None, None, (jsonify({"error": f"Upload incomplete ({info['received']} of {info['size']} bytes). Please try again."}), 400)
@@ -1317,9 +1343,111 @@ def api_dismiss():
 
 
 # ----------------------------------------------------------------------------
+# FFmpeg studio (drag & drop media conversion; needs an account, runs one job at a time)
+# ----------------------------------------------------------------------------
+studio.init(STUDIO_DIR, os.path.join(DATA_DIR, "studio_caps.json"), workers=int(os.environ.get("STUDIO_WORKERS", "1")),
+            max_out_mb=int(os.environ.get("STUDIO_MAX_OUT_MB", "500")), timeout_min=int(os.environ.get("STUDIO_TIMEOUT_MIN", "20")),
+            keep_min=int(os.environ.get("STUDIO_KEEP_MIN", "10")), threads=int(os.environ.get("STUDIO_THREADS", "2")),
+            selftest=os.environ.get("STUDIO_SELFTEST", "1") == "1")
+
+
+@app.get("/api/studio/actions")
+def api_studio_actions():
+    d = studio.actions_json()
+    d["limits"] = {"max_files": STUDIO_MAX_FILES, "max_mb": STUDIO_MAX_MB, "keep_min": studio.CFG["keep_min"]}
+    return jsonify(d)
+
+
+@app.post("/api/studio/preview")
+def api_studio_preview():
+    data = request.get_json(silent=True) or {}
+    vals, err = studio.validate(data.get("action"), data.get("params"))
+    if err:
+        return jsonify({"error": err}), 400
+    return jsonify({"command": studio.preview(data["action"], vals)})
+
+
+@app.post("/api/studio/jobs")
+@require("active")
+def api_studio_submit():
+    user = current_user()
+    data = request.get_json(silent=True) or {}
+    name = data.get("action")
+    vals, err = studio.validate(name, data.get("params"))
+    if err:
+        return jsonify({"error": err}), 400
+    reason = studio.CAPS["results"].get(name)
+    if reason:
+        return jsonify({"error": f"That action isn't available on this server: {reason}"}), 400
+    if not shutil.which("ffmpeg") and not studio.is_image_action(name):
+        return jsonify({"error": "FFmpeg isn't installed on the server. In Termux: pkg install ffmpeg"}), 503
+    ups = data.get("uploads")
+    if not isinstance(ups, list) or not 1 <= len(ups) <= STUDIO_MAX_FILES:
+        return jsonify({"error": f"Add between 1 and {STUDIO_MAX_FILES} files."}), 400
+    sub_text = ""
+    if studio.needs_subtitle(name):
+        sub_text = str(data.get("subtitle") or "")
+        if not sub_text.strip() or len(sub_text) > 1_000_000:
+            return jsonify({"error": "Add a subtitle file (.srt, .ass or .vtt, up to 1 MB)."}), 400
+    if rate_limited(f"studio:{user['id']}", 12, 600):
+        return jsonify({"error": "You've started a lot of jobs. Please wait a few minutes."}), 429
+    if studio.active_count(user["id"]) + len(ups) > STUDIO_MAX_FILES:
+        return jsonify({"error": "You already have jobs running. Wait for them to finish or stop them first."}), 429
+    if studio.queue_size() + len(ups) > STUDIO_MAX_QUEUE:
+        return jsonify({"error": "The studio is busy right now. Please try again in a minute."}), 429
+    files = []
+    for u in ups:
+        upid = clean((u or {}).get("upload_id")) if isinstance(u, dict) else ""
+        info = pending.get(upid) if re.fullmatch(r"[a-f0-9]{32}", upid) else None
+        if (not info or info["user_id"] != user["id"] or info.get("purpose") != "studio"
+                or info["received"] != info["size"]):
+            return jsonify({"error": "An upload expired or didn't finish. Please add the file again."}), 400
+        files.append({"upid": upid, "path": info["path"], "name": clean((u or {}).get("name")) or info.get("name") or "file"})
+    for f in files:
+        with pending_lock:
+            pending.pop(f["upid"], None)
+    jobs = studio.submit(user["id"], user["username"], name, vals, files, sub_text,
+                         studio.clean_suffix(data.get("suffix", "_out")))
+    app.logger.info("studio: %s queued %s (%d file(s))", user["username"], name, len(jobs))
+    return jsonify({"jobs": [j.public() for j in jobs]}), 201
+
+
+@app.get("/api/studio/jobs")
+@require("user")
+def api_studio_jobs():
+    return jsonify({"jobs": studio.list_jobs(current_user()["id"])})
+
+
+def _own_job(jid):
+    user, job = current_user(), studio.get_job(jid)
+    if not job or not (job.user_id == user["id"] or user["is_admin"]):
+        return None
+    return job
+
+
+@app.delete("/api/studio/jobs/<jid>")
+@require("user")
+def api_studio_delete(jid):
+    job = _own_job(jid)
+    if not job:
+        return jsonify({"error": "Job not found."}), 404
+    studio.remove_job(job)
+    return jsonify({"ok": True})
+
+
+@app.get("/api/studio/jobs/<jid>/file")
+@require("user")
+def api_studio_file(jid):
+    job = _own_job(jid)
+    if not job or job.state != "done" or not job.out_path or not os.path.exists(job.out_path):
+        return jsonify({"error": "That file has expired and was deleted. Run the job again."}), 404
+    return send_file(job.out_path, as_attachment=True, download_name=job.dl_name)
+
+
+# ----------------------------------------------------------------------------
 # Bug reports (anyone can send one from the main menu; only the admin can read them)
 # ----------------------------------------------------------------------------
-BUG_AREAS = ("Main menu", "Media downloader", "Tetris", "Forum", "Sign in / account", "Other")
+BUG_AREAS = ("Main menu", "Media downloader", "FFmpeg Studio", "Tetris", "Forum", "Sign in / account", "Other")
 
 
 @app.post("/api/bugs")

@@ -193,7 +193,7 @@
   async function api(path, opts) {
     const r = await fetch(path, Object.assign({ credentials: 'same-origin' }, opts));
     const d = await r.json().catch(() => ({}));
-    if (!r.ok) { const err = new Error(d.error || 'Request failed (' + r.status + ')'); err.retry = d.retry_after; throw err; }
+    if (!r.ok) { const err = new Error(d.error || 'Request failed (' + r.status + ')'); err.retry = d.retry_after; err.status = r.status; err.received = d.received; throw err; }
     return d;
   }
   const jsonOpts = (method, body) => ({ method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
@@ -485,27 +485,17 @@
     clearPreview();
     const f = fileIn.files[0]; if (!f) return;
     if (f.size > MAX_FILE) { toast('That file is over 20MB. Use a smaller one, or post a link.'); fileIn.value = ''; return; }
-    if (!/^(image\/(png|jpeg|gif|webp)|video\/(mp4|quicktime|webm))$/.test(f.type)) { toast('Allowed: PNG, JPG, GIF, WEBP, MP4, MOV, WEBM.'); fileIn.value = ''; return; }
+    if (!typeOk(f)) { toast('Allowed: PNG, JPG, GIF, WEBP, MP4, MOV, WEBM.'); fileIn.value = ''; return; }
     const url = URL.createObjectURL(f);
     if (f.type.startsWith('video/')) {
       previewEl = el('video', { src: url, controls: '', muted: '', playsinline: '', style: 'max-width:100%;max-height:200px;border-radius:12px;margin-top:10px;display:block' });
       preview.after(previewEl);
     } else { preview.src = url; preview.style.display = 'block'; }
   };
-  function uploadPost(fd, onProg) {
-    return new Promise((resolve, reject) => {
-      const x = new XMLHttpRequest();
-      x.open('POST', '/api/posts'); x.responseType = 'json';
-      x.upload.onprogress = e => { if (e.lengthComputable) onProg(e.loaded / e.total); };
-      x.onload = () => {
-        const d = x.response || {};
-        if (x.status >= 200 && x.status < 300) resolve(d);
-        else { const er = new Error(d.error || 'Upload failed (' + x.status + ')'); er.retry = d.retry_after; reject(er); }
-      };
-      x.onerror = () => reject(new Error('Network error while uploading.'));
-      x.send(fd);
-    });
-  }
+  // Chunked, resumable upload (shared code in liquid.js): retries dropped pieces and waits out rate limits
+  const uploadFile = (file, onProg) => Uploader.upload(file, onProg, 'post');
+  const typeOk = f => /^(image\/(png|jpeg|gif|webp)|video\/(mp4|quicktime|webm))$/.test(f.type) ||
+                      (!f.type && /\.(png|jpe?g|gif|webp|mp4|mov|webm)$/i.test(f.name));   // some phones give no MIME type
   $('#postForm').addEventListener('submit', async e => {
     e.preventDefault();
     const title = $('#pTitle').value.trim();
@@ -513,12 +503,17 @@
     const w = wait('post'); if (w) return toast('Please wait ' + w + 's before posting again.');
     const fd = new FormData();
     fd.append('title', title); fd.append('body', $('#pBody').value); fd.append('link', $('#pLink').value);
-    if (fileIn.files[0]) fd.append('media', fileIn.files[0]);
     const btn = $('#postBtn'), prog = $('#prog'), bar = prog.firstElementChild;
     btn.disabled = true; btn.textContent = '⏳ Publishing...';
-    if (fileIn.files[0]) { prog.style.display = 'block'; bar.style.width = '0'; }
     try {
-      const p = await uploadPost(fd, f => { bar.style.width = Math.round(f * 100) + '%'; });
+      if (fileIn.files[0]) {
+        prog.style.display = 'block'; bar.style.width = '0';
+        fd.append('upload_id', await uploadFile(fileIn.files[0], f => {
+          const pct = Math.round(f * 100); bar.style.width = pct + '%'; btn.textContent = '⏳ Uploading ' + pct + '%';
+        }));
+        btn.textContent = '⏳ Publishing...';
+      }
+      const p = await api('/api/posts', { method: 'POST', body: fd });
       if (!q) { feed.prepend(postCard(p)); if (!oldest) oldest = p.id; }
       else toast('Posted! Clear your search to see it.');
       resetForm(); startCool('post'); window.scrollTo({ top: 0, behavior: 'smooth' });

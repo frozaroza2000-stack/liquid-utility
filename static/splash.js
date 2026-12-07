@@ -12,7 +12,7 @@
 
   var LOGO = '/static/roblo-no-bg.png';
   var ASSETS = ['/static/liquid.css', '/static/liquid.js', '/static/splash.js', LOGO,
-                '/', '/downloader', '/tetris', '/forum', '/login', '/register', '/terms', '/privacy'];
+                '/', '/downloader', '/studio', '/tetris', '/forum', '/login', '/register', '/terms', '/privacy'];
   var total = ASSETS.length + 2, done = 0, username = null, gate = false;
   var step = function () { done++; };
 

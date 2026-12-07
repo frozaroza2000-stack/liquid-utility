@@ -1,0 +1,361 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#060b14">
+<title>FFmpeg Studio - Liquid Utility Suite</title>
+<link rel="stylesheet" href="/static/liquid.css">
+<link rel="icon" type="image/png" href="/static/roblo-no-bg.png">
+<script src="/static/liquid.js"></script>
+<script src="/static/splash.js"></script>
+<style>
+  body{align-items:flex-start}
+  .box{max-width:760px;margin:0 auto}
+  h2{font-size:1.02rem;color:#bae6fd;margin-bottom:12px;display:flex;align-items:center;gap:8px}
+  h2 .n{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:50%;font-size:.8rem;background:linear-gradient(180deg,#38bdf8,#0369a1);color:#fff}
+  .small{font-size:.8rem}
+
+  /* drop zone (computers) -> plain button on touch screens */
+  .dropzone{display:flex;flex-direction:column;align-items:center;gap:8px;padding:30px 20px;text-align:center;border:2px dashed rgba(125,211,252,.45);border-radius:24px;background:rgba(5,12,24,.55);cursor:pointer;transition:border-color .2s,background .2s,transform .2s,box-shadow .2s}
+  .dropzone.over{border-color:#7dd3fc;background:rgba(14,116,144,.3);transform:scale(1.015);box-shadow:0 0 30px rgba(56,189,248,.35)}
+  .dz-art{font-size:2.4rem;line-height:1;filter:drop-shadow(0 6px 14px rgba(56,189,248,.45))}
+  .dz-title{font-size:1.1rem;font-weight:700;color:#fff}
+  .dz-or{font-size:.8rem;color:var(--dim)}
+  .dz-hint{font-size:.78rem;color:var(--dim);margin-top:4px}
+  @media (pointer:coarse){
+    .dropzone{border:none;background:none;padding:0;cursor:default;box-shadow:none}
+    .dz-art,.dz-title,.dz-or{display:none}
+    #browse{width:100%;padding:16px;font-size:1.05rem}
+  }
+
+  /* files */
+  #files{margin-top:14px}
+  .file{display:flex;flex-direction:column;gap:8px;padding:12px 14px;margin-bottom:10px;border-radius:18px;background:rgba(3,8,16,.7);border:1px solid rgba(125,211,252,.22)}
+  .f-top{display:flex;align-items:center;gap:10px}
+  .f-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600;color:#fff}
+  .f-size{font-size:.78rem;color:var(--dim);white-space:nowrap}
+  .f-x{background:none;border:none;color:#fca5a5;font-size:1.05rem;cursor:pointer;padding:2px 6px}
+  .f-status{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:.85rem;color:var(--sky)}
+  .f-status .grow{flex:1;min-width:140px}
+  .bar{height:8px;border-radius:8px;overflow:hidden;background:rgba(125,211,252,.15)}
+  .bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,#0284c7,#7dd3fc);transition:width .4s}
+  .bar.busy i{width:35%!important;animation:slide 1.1s infinite ease-in-out}
+  @keyframes slide{from{transform:translateX(-100%)}to{transform:translateX(300%)}}
+  .f-err{color:#fecaca;font-size:.85rem;line-height:1.4}
+  .f-err details{margin-top:4px;color:var(--dim);font-size:.75rem}
+  .f-err pre{white-space:pre-wrap;overflow-wrap:anywhere;margin-top:4px}
+  .ok{color:#86efac}
+
+  /* action picker */
+  .cats{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+  .cat{padding:7px 14px;font-size:.85rem;font-weight:600;color:#bae6fd;background:rgba(125,211,252,.1);border:1px solid rgba(125,211,252,.3);border-radius:99px;cursor:pointer;transition:background .2s,transform .2s}
+  .cat:active{transform:scale(.94)}
+  .cat.on{background:rgba(56,189,248,.45);color:#fff;border-color:#bae6fd}
+  select.glossy-input{width:100%;appearance:auto}
+  .hint{margin:10px 2px 14px;font-size:.86rem;line-height:1.45;color:#cbd5e1}
+  .hint.bad{color:#fecaca}
+  .pgrid{display:grid;grid-template-columns:1fr 1fr;gap:12px 14px}
+  @media (max-width:560px){.pgrid{grid-template-columns:1fr}}
+  .pgrid .field{margin:0}
+  .pgrid .glossy-input,#suffix{padding:11px 14px;border-radius:16px;font-size:.92rem}
+  .subpick{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+  .cmd{white-space:pre-wrap;overflow-wrap:anywhere;font-family:ui-monospace,Consolas,monospace;font-size:.78rem;color:#7dd3fc;margin-top:8px}
+  .cmd.bad{color:#fecaca}
+  details.cmdbox summary{cursor:pointer;color:var(--sky);font-size:.9rem}
+  .actions{display:flex;gap:10px;flex-wrap:wrap;margin:4px 0 14px}
+  .actions .liquid-btn{padding:14px 26px;font-size:1.02rem}
+  .banner a.inline{color:#fff}
+</style>
+</head>
+<body>
+  <main class="glossy-frame box">
+    <div class="top-bar">
+      <a href="/" class="liquid-btn sm">← Main Menu</a>
+      <span class="brand">🎬 FFmpeg Studio</span>
+    </div>
+    <div id="banners"></div>
+
+    <section class="card">
+      <h2><span class="n">1</span> Add your files</h2>
+      <div class="dropzone" id="drop">
+        <div class="dz-art">📂</div>
+        <div class="dz-title">Drag &amp; drop files here</div>
+        <div class="dz-or">or</div>
+        <button type="button" class="liquid-btn" id="browse">📁 Choose files</button>
+        <div class="dz-hint" id="dzHint"></div>
+      </div>
+      <input type="file" id="fileIn" multiple hidden>
+      <div id="files"></div>
+    </section>
+
+    <section class="card">
+      <h2><span class="n">2</span> Choose what to do</h2>
+      <div class="cats" id="cats"></div>
+      <select class="glossy-input" id="actionSel" aria-label="Action"></select>
+      <div class="hint" id="hint"></div>
+      <div class="pgrid" id="params"></div>
+      <div class="field" style="margin:14px 0 0">
+        <label class="lbl" for="suffix">Output name <span class="dim">(added after the original file name, e.g. holiday<b>_out</b>.mp4)</span></label>
+        <input class="glossy-input" id="suffix" maxlength="30" value="_out" autocomplete="off" autocapitalize="none" spellcheck="false">
+      </div>
+    </section>
+
+    <section class="card">
+      <details class="cmdbox"><summary>Show the FFmpeg command</summary><div class="cmd" id="cmd"></div></details>
+    </section>
+
+    <div class="actions">
+      <button type="button" class="liquid-btn green" id="startBtn">▶ Start</button>
+      <button type="button" class="liquid-btn" id="stopBtn" disabled>■ Stop all</button>
+      <button type="button" class="liquid-btn sm" id="clearBtn">Clear finished</button>
+    </div>
+    <p class="dim small" id="note" style="line-height:1.5"></p>
+  </main>
+
+<script>
+  const $ = id => document.getElementById(id);
+  const MEDIA_ACCEPT = 'video/*,audio/*,.mkv,.avi,.mov,.flv,.ts,.mts,.m4a,.opus,.flac,.wav,.webm,.mp3,.aac,.ogg';
+  const IMAGE_ACCEPT = 'image/png,image/jpeg,image/webp,image/gif,image/bmp,image/tiff';
+  let ACTIONS = [], LIMITS = { max_files: 5, max_mb: 200, keep_min: 10 }, CATS = [];
+  let me = null, cur = null, cat = null, subText = '', subName = '';
+  let items = [], seq = 0, pollTimer = null;
+
+  function el(tag, props, ...kids) {
+    const e = document.createElement(tag);
+    for (const [k, v] of Object.entries(props || {})) {
+      if (k === 'text') e.textContent = v; else if (k === 'class') e.className = v;
+      else if (k.startsWith('on')) e.addEventListener(k.slice(2), v); else if (v != null && v !== false) e.setAttribute(k, v);
+    }
+    kids.flat().forEach(c => { if (c != null) e.append(c); });
+    return e;
+  }
+  async function api(path, opts) {
+    const r = await fetch(path, Object.assign({ credentials: 'same-origin' }, opts));
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) { const e = new Error(d.error || 'Request failed (' + r.status + ')'); e.status = r.status; throw e; }
+    return d;
+  }
+  const post = (path, body) => api(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const fmtSize = b => b < 1048576 ? Math.max(1, Math.round(b / 1024)) + ' KB' : (b / 1048576).toFixed(b < 10485760 ? 1 : 0) + ' MB';
+  const fmtTime = s => Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+
+  // ---------------------------------------------------------------- banners
+  function renderBanners(checking) {
+    const b = $('banners'); b.replaceChildren();
+    if (!me) b.append(el('div', { class: 'banner warn' }, '🔑 Please ', el('a', { class: 'inline', href: '/login?next=/studio', text: 'sign in' }), ' or ', el('a', { class: 'inline', href: '/register?next=/studio', text: 'create an account' }), ' to convert files. You can look around and set things up first.'));
+    else if (me.suspension) b.append(el('div', { class: 'banner', text: '🚫 Your account is suspended, so the studio is unavailable.' }));
+    if (checking) b.append(el('div', { class: 'banner warn', text: '🔍 Checking which tools this server supports. Some actions may be marked unavailable in a moment…' }));
+  }
+
+  // ---------------------------------------------------------------- action picker
+  function visibleCat() { return cat || (cur && cur.category) || CATS[0]; }
+  function renderCats() {
+    $('cats').replaceChildren(...CATS.map(c => el('button', { type: 'button', class: 'cat' + (c === visibleCat() ? ' on' : ''), text: c, onclick: () => { cat = c; fillSelect(); pickAction(selectedName()); renderCats(); } })));
+  }
+  function fillSelect() {
+    const sel = $('actionSel'), keep = cur && cur.category === visibleCat() ? cur.name : null;
+    sel.replaceChildren(...ACTIONS.filter(a => a.category === visibleCat()).map(a => el('option', { value: a.name, text: (a.available ? '' : '⚠ ') + a.name })));
+    if (keep) sel.value = keep;
+  }
+  const selectedName = () => $('actionSel').value;
+  function pickAction(name) {
+    cur = ACTIONS.find(a => a.name === name) || ACTIONS[0];
+    cat = cur.category;
+    $('actionSel').value = cur.name;
+    $('fileIn').accept = cur.kind === 'image' ? IMAGE_ACCEPT : MEDIA_ACCEPT;
+    const h = $('hint');
+    h.className = 'hint' + (cur.available ? '' : ' bad');
+    h.textContent = cur.available ? cur.hint : '⚠ Not available on this server: ' + cur.reason + ' (' + cur.hint + ')';
+    renderParams(); schedulePreview(); renderNote();
+  }
+  function renderParams() {
+    const box = $('params'); box.replaceChildren();
+    cur.params.forEach(p => {
+      const id = 'p' + p.idx; let ctl;
+      if (p.type === 'file') {
+        const lab = el('span', { class: 'dim small', text: subName || 'No file chosen' });
+        const inp = el('input', { type: 'file', accept: '.srt,.ass,.ssa,.vtt', hidden: '', id: id });
+        inp.onchange = async () => {
+          const f = inp.files[0]; if (!f) return;
+          if (f.size > 1000000) { toast('Subtitle files must be under 1 MB.'); return; }
+          subText = await f.text(); subName = f.name; lab.textContent = f.name;
+        };
+        ctl = el('div', { class: 'subpick' }, el('button', { type: 'button', class: 'liquid-btn sm', text: '📄 Choose subtitle file', onclick: () => inp.click() }), lab, inp);
+      } else if (p.type === 'choice') {
+        ctl = el('select', { class: 'glossy-input', id }, p.choices.map(c => el('option', { value: c, text: c === '' ? '(none)' : c })));
+        ctl.value = p.default;
+      } else {
+        const dl = el('datalist', { id: id + 'l' }, (p.choices || []).filter(c => c !== '').map(c => el('option', { value: c })));
+        const range = (p.min != null) ? ' (' + p.min + ' to ' + p.max + ')' : '';
+        ctl = el('div', {}, el('input', { class: 'glossy-input', id, list: id + 'l', value: p.default, autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false',
+          inputmode: (p.type === 'number') ? 'decimal' : null, title: 'Pick a preset or type your own value' + range }), dl);
+      }
+      box.append(el('div', { class: 'field' }, el('label', { class: 'lbl', for: id, text: p.label.replace(/:$/, '') }), ctl));
+    });
+    box.querySelectorAll('input:not([type=file]),select').forEach(c => { c.addEventListener('input', schedulePreview); c.addEventListener('change', schedulePreview); });
+  }
+  function values() {
+    const v = Array(cur.slots).fill('');
+    cur.params.forEach(p => { if (p.type !== 'file') v[p.idx] = ($('p' + p.idx).value || '').trim(); });
+    return v;
+  }
+  let pvTimer;
+  function schedulePreview() { clearTimeout(pvTimer); pvTimer = setTimeout(preview, 300); }
+  async function preview() {
+    const c = $('cmd');
+    try { const d = await post('/api/studio/preview', { action: cur.name, params: values() }); c.className = 'cmd'; c.textContent = d.command; }
+    catch (e) { c.className = 'cmd bad'; c.textContent = '⚠ ' + e.message; }
+  }
+  function renderNote() {
+    $('note').textContent = 'Signed-in users only · up to ' + LIMITS.max_files + ' files at a time, ' + LIMITS.max_mb + ' MB each · one conversion runs at a time, so big jobs may wait in line · ' +
+      'your upload is deleted as soon as the job ends and results are deleted after ' + LIMITS.keep_min + ' minutes.';
+    $('dzHint').textContent = (cur && cur.kind === 'image' ? 'An image (PNG, JPG, WEBP…)' : 'Video, audio or GIF') + ' · up to ' + LIMITS.max_files + ' files · ' + LIMITS.max_mb + ' MB each';
+  }
+
+  // ---------------------------------------------------------------- files
+  function active(it) { return ['uploading', 'queued', 'running'].includes(it.state); }
+  function addFiles(list) {
+    const room = LIMITS.max_files - items.filter(i => i.state !== 'done' && i.state !== 'error' && i.state !== 'cancelled').length;
+    let added = 0, skipped = [];
+    for (const f of list) {
+      if (added >= room) { skipped.push(f.name + ' (limit reached)'); continue; }
+      if (!f.size) { skipped.push(f.name + ' (empty or a folder)'); continue; }
+      if (f.size > LIMITS.max_mb * 1048576) { skipped.push(f.name + ' (over ' + LIMITS.max_mb + ' MB)'); continue; }
+      if (cur.kind === 'image' && !/^image\//.test(f.type) && !/\.(png|jpe?g|webp|bmp|gif|tiff?)$/i.test(f.name)) { skipped.push(f.name + ' (this action needs an image)'); continue; }
+      const it = { id: ++seq, file: f, name: f.name, size: f.size, state: 'ready', pct: 0, ctl: {}, jobId: null };
+      items.push(it); $('files').append(buildItem(it)); added++;
+    }
+    if (skipped.length) toast('Skipped: ' + skipped.slice(0, 3).join(', ') + (skipped.length > 3 ? '…' : ''));
+    syncButtons();
+  }
+  function buildItem(it) {
+    const name = el('div', { class: 'f-name', text: it.name, title: it.name });
+    const size = el('div', { class: 'f-size', text: it.size ? fmtSize(it.size) : '' });
+    const x = el('button', { class: 'f-x', type: 'button', title: 'Remove', text: '✕', onclick: () => removeItem(it) });
+    const status = el('div', { class: 'f-status' });
+    const box = el('div', { class: 'file' }, el('div', { class: 'f-top' }, name, size, x), status);
+    it.el = box;
+    it.update = () => {
+      const bar = el('div', { class: 'bar' + ((it.state === 'queued' || (it.state === 'running' && !it.pct)) ? ' busy' : '') }, el('i', { style: 'width:' + (it.pct || 0) + '%' }));
+      status.replaceChildren();
+      if (it.state === 'ready') status.append('Ready');
+      else if (it.state === 'uploading') status.append(el('span', { text: 'Uploading ' + it.pct + '%' }), el('div', { class: 'grow' }, bar));
+      else if (it.state === 'queued') status.append(el('span', { text: it.position > 1 ? 'Waiting in line (' + it.position + ')' : 'Starting soon…' }), el('div', { class: 'grow' }, bar));
+      else if (it.state === 'running') status.append(el('span', { text: 'Converting' + (it.pct ? ' ' + it.pct + '%' : '…') }), el('div', { class: 'grow' }, bar));
+      else if (it.state === 'done') {
+        const left = Math.max(0, Math.round((it.expiresAt - Date.now()) / 1000));
+        status.append(el('span', { class: 'ok', text: '✅ Done · ' + fmtSize(it.outSize) }),
+          el('a', { class: 'liquid-btn sm green', href: '/api/studio/jobs/' + it.jobId + '/file', download: it.dlName || '', text: '⬇ Download' }),
+          el('span', { class: 'dim small', text: 'Deletes in ' + fmtTime(left) }));
+        if (it.dlName) name.title = 'Result: ' + it.dlName;
+      } else if (it.state === 'error') {
+        status.append(el('div', { class: 'f-err' }, '❌ ' + it.error,
+          (it.details && it.details.length) ? el('details', {}, el('summary', { text: 'Technical details' }), el('pre', { text: it.details.join('\n') })) : null));
+      } else if (it.state === 'cancelled') status.append('Stopped');
+    };
+    it.update();
+    return box;
+  }
+  async function removeItem(it) {
+    it.ctl.cancelled = true;
+    if (it.jobId) { try { await api('/api/studio/jobs/' + it.jobId, { method: 'DELETE' }); } catch (e) {} }
+    items = items.filter(i => i !== it); it.el.remove(); syncButtons();
+  }
+  function applyJob(it, j) {
+    it.jobId = j.id; it.state = j.state; it.pct = j.pct; it.position = j.position; it.error = j.error; it.details = j.details;
+    it.dlName = j.dl_name; it.outSize = j.size;
+    if (j.expires_in != null) it.expiresAt = Date.now() + j.expires_in * 1000;
+  }
+
+  // ---------------------------------------------------------------- running
+  function syncButtons() {
+    const anyActive = items.some(active), anyReady = items.some(i => i.state === 'ready');
+    $('startBtn').disabled = !anyReady || running;
+    $('stopBtn').disabled = !anyActive;
+  }
+  let running = false;
+  async function start() {
+    if (!me) { toast('Please sign in first.'); return; }
+    if (me.suspension) { toast('Your account is suspended.'); return; }
+    if (!cur.available) { toast('That action isn\'t available on this server.'); return; }
+    if (cur.needs_sub && !subText) { toast('Choose a subtitle file first.'); return; }
+    const todo = items.filter(i => i.state === 'ready');
+    if (!todo.length) { toast('Add a file first.'); return; }
+    const snap = { action: cur.name, params: values(), subtitle: cur.needs_sub ? subText : undefined, suffix: $('suffix').value };
+    try { await post('/api/studio/preview', { action: snap.action, params: snap.params }); }
+    catch (e) { toast(e.message); return; }
+    running = true; syncButtons();
+    for (const it of todo) { if (it.state === 'ready') await processItem(it, snap); }
+    running = false; syncButtons();
+  }
+  async function processItem(it, snap) {
+    try {
+      it.state = 'uploading'; it.pct = 0; it.update(); syncButtons();
+      const upid = await Uploader.upload(it.file, f => { it.pct = Math.round(f * 100); it.update(); }, 'studio', it.ctl);
+      if (it.ctl.cancelled) return;
+      const r = await post('/api/studio/jobs', Object.assign({ uploads: [{ upload_id: upid, name: it.name }] }, snap));
+      applyJob(it, r.jobs[0]); it.update(); startPolling();
+    } catch (e) {
+      it.state = e.message === 'Cancelled' ? 'cancelled' : 'error'; it.error = e.message; it.details = []; it.update();
+    }
+    syncButtons();
+  }
+  function stopAll() { items.filter(active).forEach(it => removeItem(it)); }
+  function clearFinished() { items.filter(i => ['done', 'error', 'cancelled'].includes(i.state)).forEach(removeItem); }
+
+  function startPolling() { if (!pollTimer) pollTimer = setInterval(poll, 1200); }
+  async function poll() {
+    try {
+      const d = await api('/api/studio/jobs'); const byId = new Map(d.jobs.map(j => [j.id, j]));
+      items.forEach(it => {
+        if (!it.jobId || ['done', 'error', 'cancelled'].includes(it.state)) return;
+        const j = byId.get(it.jobId);
+        if (!j) { it.state = 'error'; it.error = 'This job expired or was removed.'; it.details = []; }
+        else applyJob(it, j);
+        it.update();
+      });
+      syncButtons();
+      if (!items.some(i => i.jobId && !['done', 'error', 'cancelled'].includes(i.state))) { clearInterval(pollTimer); pollTimer = null; }
+    } catch (e) { /* try again on the next tick */ }
+  }
+  setInterval(() => items.forEach(it => { if (it.state === 'done') it.update(); }), 1000);   // "deletes in" countdown
+
+  // ---------------------------------------------------------------- wiring
+  $('browse').onclick = e => { e.stopPropagation(); $('fileIn').click(); };
+  $('fileIn').onchange = e => { addFiles([...e.target.files]); e.target.value = ''; };
+  const drop = $('drop');
+  drop.addEventListener('click', () => { if (matchMedia('(pointer:fine)').matches) $('fileIn').click(); });
+  ['dragenter', 'dragover'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add('over'); }));
+  ['dragleave', 'drop'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove('over'); }));
+  drop.addEventListener('drop', e => addFiles([...e.dataTransfer.files]));
+  ['dragover', 'drop'].forEach(ev => window.addEventListener(ev, e => e.preventDefault()));   // a missed drop must not open the file
+  $('actionSel').onchange = () => pickAction(selectedName());
+  $('startBtn').onclick = start; $('stopBtn').onclick = stopAll; $('clearBtn').onclick = clearFinished;
+
+  async function loadActions(first) {
+    const d = await api('/api/studio/actions');
+    ACTIONS = d.actions; CATS = d.categories; LIMITS = d.limits;
+    const keep = cur && cur.name;
+    cur = ACTIONS.find(a => a.name === keep) || ACTIONS.find(a => a.name === 'Compress - H.264 (x264)') || ACTIONS[0];
+    cat = cur.category;
+    renderBanners(d.checking); renderCats(); fillSelect();
+    if (first || !keep) pickAction(cur.name); else { const a = ACTIONS.find(x => x.name === keep); cur = a; $('hint').className = 'hint' + (a.available ? '' : ' bad'); $('hint').textContent = a.available ? a.hint : '⚠ Not available on this server: ' + a.reason; }
+    if (d.checking) setTimeout(() => loadActions(false), 6000);
+    return d;
+  }
+  (async () => {
+    try { me = (await api('/api/me')).user; } catch (e) {}
+    try { await loadActions(true); } catch (e) { toast('Could not load the tools: ' + e.message); }
+    if (me) {   // bring back any results that are still on the server (e.g. after a page refresh)
+      try {
+        const d = await api('/api/studio/jobs');
+        d.jobs.forEach(j => { const it = { id: ++seq, file: null, name: j.name, size: 0, state: j.state, pct: 0, ctl: {}, jobId: j.id }; applyJob(it, j); items.push(it); $('files').append(buildItem(it)); });
+        if (d.jobs.some(j => ['queued', 'running'].includes(j.state))) startPolling();
+      } catch (e) {}
+    }
+    syncButtons();
+  })();
+</script>
+</body>
+</html>
